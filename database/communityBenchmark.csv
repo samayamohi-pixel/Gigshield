@@ -1,0 +1,8 @@
+gig_type,unit,average_rate
+Cab,per_km,9
+Food Delivery,per_km,8
+Parcel Delivery,per_km,8
+House Help,per_hour,260
+Electrician,per_hour,470
+Plumber,per_hour,520
+Freelancer,per_hour,650
