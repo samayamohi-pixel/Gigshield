@@ -345,9 +345,9 @@ function saveLocalJobs(jobs: GigJob[]) {
 
 import { getCurrentSessionSync } from "./auth";
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+export async function apiFetch<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 3500);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const session = getCurrentSessionSync();
   const authHeaders: Record<string, string> = session?.accessToken
     ? { Authorization: `Bearer ${session.accessToken}` }
