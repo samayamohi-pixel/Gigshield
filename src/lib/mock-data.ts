@@ -11,106 +11,236 @@ export const platforms: Platform[] = [
   { id: "rapido", name: "Rapido", color: "#FACC15", initials: "R" },
   { id: "zomato", name: "Zomato", color: "#EF4444", initials: "Z" },
   { id: "blinkit", name: "Blinkit", color: "#EAB308", initials: "B" },
+  { id: "ola", name: "Ola", color: "#16A34A", initials: "O" },
+  { id: "urban-company", name: "Urban Company", color: "#2563EB", initials: "UC" },
+  { id: "other", name: "Other", color: "#64748B", initials: "+" },
 ];
 
-export type Job = {
-  id: string;
-  day: string;
-  role: string;
-  hours: number;
-  amount: number;
+export const BASE_FARE = 40;
+
+export const DISTANCE_RATES: Record<string, number> = {
+  Cab: 8,
+  "Food Delivery": 7,
+  "Parcel Delivery": 7,
 };
 
-export type PlatformHistory = {
-  platformId: string;
-  total: number;
-  jobs: Job[];
-};
-
-export const jobHistory: PlatformHistory[] = [
-  {
-    platformId: "swiggy",
-    total: 6850,
-    jobs: [
-      { id: "s1", day: "Today", role: "Food delivery", hours: 5, amount: 720 },
-      { id: "s2", day: "Yesterday", role: "Food delivery", hours: 6, amount: 810 },
-      { id: "s3", day: "21 Jul", role: "Food delivery", hours: 4.5, amount: 640 },
-      { id: "s4", day: "20 Jul", role: "Food delivery", hours: 7, amount: 980 },
-    ],
-  },
-  {
-    platformId: "uber",
-    total: 5430,
-    jobs: [
-      { id: "u1", day: "Today", role: "Bike ride", hours: 3, amount: 460 },
-      { id: "u2", day: "19 Jul", role: "Auto ride", hours: 6, amount: 870 },
-      { id: "u3", day: "18 Jul", role: "Bike ride", hours: 5, amount: 700 },
-    ],
-  },
-  {
-    platformId: "rapido",
-    total: 11200,
-    jobs: [
-      { id: "r1", day: "Yesterday", role: "Bike taxi", hours: 8, amount: 1150 },
-      { id: "r2", day: "21 Jul", role: "Bike taxi", hours: 7, amount: 990 },
-      { id: "r3", day: "17 Jul", role: "Parcel", hours: 4, amount: 520 },
-    ],
-  },
-  {
-    platformId: "zomato",
-    total: 3120,
-    jobs: [
-      { id: "z1", day: "20 Jul", role: "Food delivery", hours: 5, amount: 640 },
-      { id: "z2", day: "16 Jul", role: "Food delivery", hours: 6, amount: 780 },
-    ],
-  },
-  {
-    platformId: "blinkit",
-    total: 2480,
-    jobs: [
-      { id: "b1", day: "18 Jul", role: "Grocery delivery", hours: 4, amount: 480 },
-      { id: "b2", day: "15 Jul", role: "Grocery delivery", hours: 5, amount: 610 },
-    ],
-  },
-];
-
-export const weeklyEarnings = [
-  { day: "Mon", amount: 520 },
-  { day: "Tue", amount: 680 },
-  { day: "Wed", amount: 610 },
-  { day: "Thu", amount: 840 },
-  { day: "Fri", amount: 720 },
-  { day: "Sat", amount: 430 },
-  { day: "Sun", amount: 820 },
-];
-
-export const savings = {
-  goalName: "Buy a New Phone",
-  current: 12000,
-  goal: 20000,
+export const HOURLY_RATES: Record<string, number> = {
+  "House Help": 250,
+  Electrician: 450,
+  Plumber: 500,
+  Freelancer: 600,
 };
 
 export const workCategories = [
-  "Delivery",
-  "Ride",
-  "Freelance",
+  "Food Delivery",
+  "Cab",
+  "Parcel Delivery",
   "House Help",
-  "Other",
+  "Electrician",
+  "Plumber",
+  "Freelancer",
+] as const;
+
+export const TIME_OF_DAY_OPTIONS = ["Morning", "Afternoon", "Evening", "Night"] as const;
+export type TimeOfDay = (typeof TIME_OF_DAY_OPTIONS)[number];
+
+export type GigJob = {
+  id: string;
+  platform: string;
+  gig_type: string;
+  role: string;
+  payment: number;
+  distance: number;
+  hours_worked: number;
+  date: string;
+  time_of_day: TimeOfDay;
+  location: string;
+  notes?: string;
+  expected_payment: number;
+  community_average?: number | null;
+  safety_score?: number;
+  status: "Fair" | "Possible Underpayment";
+};
+
+export type CommunityBenchmark = {
+  gig_type: string;
+  unit: "per_km" | "per_hour";
+  seed_rate: number;
+  average_rate: number;
+  sample_count: number;
+};
+
+export type SavingsGoal = {
+  id?: string;
+  goal_name: string;
+  goal_amount: number;
+  current_saved: number;
+};
+
+export type WorkerProfile = {
+  id?: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  city: string;
+  preferred_language: string;
+  trusted_contact_name: string;
+  trusted_contact_phone: string;
+};
+
+export const SEED_BENCHMARKS: CommunityBenchmark[] = [
+  { gig_type: "Cab", unit: "per_km", seed_rate: 9, average_rate: 9, sample_count: 0 },
+  { gig_type: "Food Delivery", unit: "per_km", seed_rate: 8, average_rate: 8, sample_count: 0 },
+  { gig_type: "Parcel Delivery", unit: "per_km", seed_rate: 8, average_rate: 8, sample_count: 0 },
+  { gig_type: "House Help", unit: "per_hour", seed_rate: 260, average_rate: 260, sample_count: 0 },
+  { gig_type: "Electrician", unit: "per_hour", seed_rate: 470, average_rate: 470, sample_count: 0 },
+  { gig_type: "Plumber", unit: "per_hour", seed_rate: 520, average_rate: 520, sample_count: 0 },
+  { gig_type: "Freelancer", unit: "per_hour", seed_rate: 650, average_rate: 650, sample_count: 0 },
 ];
+
+const daysAgo = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
+};
+
+export const initialSeedJobs: Omit<GigJob, "expected_payment" | "status" | "community_average" | "safety_score">[] = [
+  {
+    id: "seed-1",
+    platform: "Swiggy",
+    gig_type: "Food Delivery",
+    role: "Food delivery",
+    payment: 145,
+    distance: 22,
+    hours_worked: 4,
+    date: daysAgo(0),
+    time_of_day: "Night",
+    location: "Electronic City",
+    notes: "Late night rain shift",
+  },
+  {
+    id: "seed-2",
+    platform: "Rapido",
+    gig_type: "Cab",
+    role: "Bike taxi",
+    payment: 420,
+    distance: 32,
+    hours_worked: 5,
+    date: daysAgo(0),
+    time_of_day: "Afternoon",
+    location: "Indiranagar",
+    notes: "Back-to-back office rides",
+  },
+  {
+    id: "seed-3",
+    platform: "Uber",
+    gig_type: "Cab",
+    role: "Auto ride",
+    payment: 210,
+    distance: 28,
+    hours_worked: 4,
+    date: daysAgo(1),
+    time_of_day: "Night",
+    location: "Whitefield",
+    notes: "Surge promised but not paid",
+  },
+  {
+    id: "seed-4",
+    platform: "Zomato",
+    gig_type: "Food Delivery",
+    role: "Food delivery",
+    payment: 680,
+    distance: 58,
+    hours_worked: 6,
+    date: daysAgo(2),
+    time_of_day: "Evening",
+    location: "Koramangala",
+    notes: "Dinner rush orders",
+  },
+  {
+    id: "seed-5",
+    platform: "Blinkit",
+    gig_type: "Parcel Delivery",
+    role: "Grocery delivery",
+    payment: 240,
+    distance: 20,
+    hours_worked: 3,
+    date: daysAgo(3),
+    time_of_day: "Morning",
+    location: "Jayanagar",
+    notes: "Quick grocery drops",
+  },
+  {
+    id: "seed-6",
+    platform: "Urban Company",
+    gig_type: "Electrician",
+    role: "Switchboard repair",
+    payment: 1350,
+    distance: 4,
+    hours_worked: 3,
+    date: daysAgo(4),
+    time_of_day: "Afternoon",
+    location: "MG Road",
+    notes: "Home wiring check",
+  },
+  {
+    id: "seed-7",
+    platform: "Swiggy",
+    gig_type: "Food Delivery",
+    role: "Food delivery",
+    payment: 810,
+    distance: 62,
+    hours_worked: 7,
+    date: daysAgo(5),
+    time_of_day: "Evening",
+    location: "Koramangala",
+    notes: "Weekend bonus included",
+  },
+];
+
+export const savings: SavingsGoal = {
+  goal_name: "Buy a New Phone",
+  current_saved: 12000,
+  goal_amount: 20000,
+};
 
 export const complaintTypes = [
   "Payment Issue",
   "Unfair Deduction",
+  "Missing Surge / Bonus",
   "Account Blocked",
   "Customer Misbehaviour",
   "Other",
 ];
 
-export const user = {
-  name: "Ravi Kumar",
+export const safetyAreas = [
+  "Indiranagar",
+  "Koramangala",
+  "MG Road",
+  "Jayanagar",
+  "Whitefield",
+  "Electronic City",
+  "Hebbal",
+  "Marathahalli",
+  "Andheri",
+  "Bandra",
+  "Kurla",
+  "Connaught Place",
+  "Noida",
+  "Gurgaon",
+  "Gachibowli",
+];
+
+export const user: WorkerProfile = {
+  id: "demo-user",
+  full_name: "Ravi Kumar",
   email: "ravi.kumar@example.com",
   phone: "+91 98765 43210",
+  city: "Bengaluru",
+  preferred_language: "en",
+  trusted_contact_name: "Asha Kumar",
+  trusted_contact_phone: "+91 98765 00000",
 };
 
 export const formatINR = (value: number) =>
-  `₹${value.toLocaleString("en-IN")}`;
+  `₹${Math.round(Number(value) || 0).toLocaleString("en-IN")}`;

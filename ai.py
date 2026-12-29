@@ -1,7 +1,7 @@
 import requests
 import os
 
-GROQ_API_KEY = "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"
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = "llama-3.3-70b-versatile"
 
@@ -9,42 +9,56 @@ PROMPTS_DIR = os.path.join(os.path.dirname(__file__), "prompts")
 
 
 def load_prompt(name):
-    with open(os.path.join(PROMPTS_DIR, f"{name}.txt"), "r") as f:
+    with open(os.path.join(PROMPTS_DIR, f"{name}.txt"), "r", encoding="utf-8") as f:
         return f.read()
 
 
+def _require_api_key():
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY environment variable is not set.")
+
+
 def call_groq(system_prompt, user_message):
-    headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}
+    _require_api_key()
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json",
+    }
     payload = {
         "model": MODEL,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message}
-        ]
+            {"role": "user", "content": user_message},
+        ],
     }
-    response = requests.post(URL, headers=headers, json=payload)
+    response = requests.post(URL, headers=headers, json=payload, timeout=20)
+    response.raise_for_status()
     data = response.json()
     try:
         return data["choices"][0]["message"]["content"]
     except (KeyError, IndexError):
-        return f"Error: {data}"
+        raise RuntimeError(f"Unexpected Groq API response: {data}")
 
 
-# ---------- 1. CHATBOT (with conversation memory) ----------
-conversation = [{"role": "system", "content": load_prompt("chatbot")}]
-
-def chatbot(user_question):
-    conversation.append({"role": "user", "content": user_question})
-    headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}
-    payload = {"model": MODEL, "messages": conversation}
-    response = requests.post(URL, headers=headers, json=payload)
+# ---------- 1. CHATBOT (pass conversation history per session) ----------
+def chatbot(user_question, history=None):
+    _require_api_key()
+    messages = [{"role": "system", "content": load_prompt("chatbot")}]
+    if history:
+        messages.extend(history[-12:])
+    messages.append({"role": "user", "content": user_question})
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {"model": MODEL, "messages": messages}
+    response = requests.post(URL, headers=headers, json=payload, timeout=20)
+    response.raise_for_status()
     data = response.json()
     try:
-        reply = data["choices"][0]["message"]["content"]
-        conversation.append({"role": "assistant", "content": reply})
-        return reply
+        return data["choices"][0]["message"]["content"]
     except (KeyError, IndexError):
-        return f"Error: {data}"
+        raise RuntimeError(f"Unexpected Groq API response: {data}")
 
 
 # ---------- 2. WEEKLY INSIGHTS ----------

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.output/
+.vinxi/
+.wrangler/
+.env
+.env.local
+.env.*.local
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

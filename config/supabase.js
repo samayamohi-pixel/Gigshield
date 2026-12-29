@@ -5,10 +5,17 @@ import 'dotenv/config';
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error(
-    'Missing Supabase env vars. Add SUPABASE_URL and SUPABASE_ANON_KEY to your .env file.'
+export const isSupabaseConfigured = Boolean(
+  supabaseUrl &&
+    supabaseAnonKey &&
+    supabaseUrl.startsWith('http') &&
+    !supabaseUrl.includes('your_supabase')
+);
+
+if (!isSupabaseConfigured) {
+  console.warn(
+    'Supabase env vars not set — GigShield backend will run with an in-memory demo store.'
   );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const supabase = isSupabaseConfigured ? createClient(supabaseUrl, supabaseAnonKey) : null;

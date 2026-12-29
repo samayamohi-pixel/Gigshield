@@ -1,1 +1,69 @@
-GigShield  Submission for SYNAPTRIX,By the team: “THE THREE MUSKETEERS” Problem Statement  Chosen Domain: GigShield Problem Statement: Build an AI-powered companion for gig workers that goes beyond simple earnings tracking — one that acts as a financial coach, a safety net, and a rights advisor all in one. It should help a worker understand not just how much they earned, but whether it was fair, safe, and sustainable, and step in with real support the moment something looks wrong. Team  Team Name:THE THREE MUSKETEERS Members: - Gudivada Dedeepya— Frontend  Syeda Vaaezah Ali — Backend + Logic  Samaya Harshitha .N — AI Integration  Our Solution  GigShield is an AI companion that brings financial fairness and physical safety directly to gig workers — delivery riders, cab drivers, and informal workers like house help, electricians, and plumbers. Workers log their jobs, and GigShield automatically checks whether they were paid fairly using two tailored formulas (distance-based for cabs/delivery, time-based for hourly service work). If underpayment is detected, an AI chatbot explains the discrepancy in plain language, drafts a ready-to-send complaint, and guides the worker on escalation. Beyond pay, GigShield also watches out for worker wellbeing — flagging fatigue after long hours, tracking progress toward savings goals, and offering a one-tap “I feel unsafe” alert that drafts a location-sharing message for a trusted contact.  AI Component  What AI is used: Groq Cloud API, running Meta’s Llama 3.3 70B (llama-3.3-70bversatile) model. What it does in our app: - Chatbot — answers worker questions like “was this fair?”, “what are my rights?”, “should I complain?”, reasoning based on the specific gig type (distance-based vs time based) and its formula –  Weekly Insight Generator — analyzes a week of job data and produces a short naturallanguage summary of earnings trends and underpayment patterns  Automated Complaint Generator — drafts a formal, copy-paste-ready complaint referencing the exact payment discrepancy, tailored to the gig type  Fatigue Check-in Message — generates a gentle, non-preachy break reminder when a worker logs long hours  Savings Advisor — turns raw savings numbers into an encouraging, personalized progress update with a timeline estimate and an actionable tip – Unsafe Alert Draft — generates a clear, non-panic-inducing location-sharing message for the “I feel unsafe” button Why we chose this approach: Groq was chosen for its very low latency inference — important for a chat-like UX that needs to feel instant on mobile web. Rather than a single generic chatbot, we integrated the LLM at six distinct touchpoints across the worker’s journey (detect → explain → draft → escalate → check in on wellbeing), each with its own centralized, purpose-built prompt, so the AI produces grounded, context-aware output instead of just displaying raw numbers.  Tech Stack  Frontend: React + Vite  Backend: Node.js & Express.js AI/ML: Groq Cloud API (Llama 3.3 70B Versatile) Database/Storage: Supabase (PostgreSQL)  Other tools/APIs: Recharts (data visualization)  Features Implemented  Core Requirements  Manual job entry (platform, fare, distance, time taken, hours worked, date, area)  Fairness-check engine — two formulas based on gig type: Distance-Based (Cab, Food Delivery, Parcel Delivery): Base Fare (₹40) + Distance × Rate/km Time-Based (House Help, Electrician, Plumber, Freelancer): Hours Worked × Hourly Rate  AI chatbot answering fairness, rights, and complaint questions  Dashboard — total earnings, hours worked, jobs completed, underpaid jobs, earnings by platform, weekly AI summary, savings progress  Multi-platform earnings aggregator  AI-generated weekly insight summary Bonus Features Attempted  AI-generated complaint draft (with 48-hour escalation guidance)  Fatigue/burnout detector (flags >8 hours worked, AI sends a check-in message)  “I feel unsafe” trigger — one tap drafts a location-sharing alert for a trusted contact  Savings goal tracker with AI-generated progress coaching  How to Run This Project  # Clone the repo git clone [your-repo-link]  # Install dependencies (frontend) cd frontend npm install  # Install dependencies (backend)  cd ../backend npm install  # Copy the example env file and fill in your own keys  cp .env.example .env  # Run the backend  node server.js  # In a separate terminal, run the frontend  cd frontend  npm run dev  Environment Variables  This project needs the following keys, set in a .env file (not committed — see .env.example):  GROQ_API_KEY=your_groq_api_key_here SUPABASE_URL=your_supabase_project_url_here SUPABASE_ANON_KEY=your_supabase_anon_key_here  Screenshots [Add 2-3 screenshots of the dashboard, chatbot, and complaint generator in action]  Future Roadmap (Not in MVP)  Voice-based interaction for low-literacy workers  Multilingual/vernacular support  Real-time route safety scoring  Crowdsourced minimum wage benchmarks for informal/cash based work  Government welfare benefit eligibility checks 
+# GigShield
+
+**Submission for SYNAPTRIX — Team: “THE THREE MUSKETEERS”**
+
+- **Gudivada Dedeepya** — Frontend
+- **Syeda Vaaezah Ali** — Backend + Logic
+- **Samaya Harshitha .N** — AI Integration
+
+## Problem Statement
+
+Build an AI-powered companion for gig workers that goes beyond simple earnings tracking — acting as a financial coach, safety net, and rights advisor all in one. It helps workers understand not just how much they earned, but whether it was **fair, safe, and sustainable**, and steps in with real support when something looks wrong.
+
+## What's Implemented
+
+### Core Requirements
+- **Manual job logging** (`Cab`, `Food Delivery`, `Parcel Delivery`, `House Help`, `Electrician`, `Plumber`, `Freelancer`) with platform, payout (₹), distance/hours, date, shift time, and area.
+- **Screenshot OCR Scanner** powered by **Tesseract.js** (runs in-browser, extracts platform, fare, distance, and hours from delivery/ride screenshots).
+- **Fairness-check engine**:
+  - Distance-based (`Cab`, `Food Delivery`, `Parcel Delivery`): `Base Fare (₹40) + (Distance × Rate/km)`
+  - Time-based (`House Help`, `Electrician`, `Plumber`, `Freelancer`): `Hours Worked × Hourly Rate`
+  - Flags jobs >10% below expected rate as `Possible Underpayment`.
+- **AI Companion Chatbot** (Groq Cloud API, `llama-3.3-70b-versatile`) answering fairness, worker rights, complaint, savings, and safety questions with per-session memory and worker context.
+- **Dashboard** summarizing weekly earnings, flagged underpayments, hours worked, multi-platform breakdown, and savings progress.
+- **Multi-platform earnings aggregator** across Swiggy, Zomato, Uber, Ola, Rapido, Blinkit, Urban Company, and more.
+- **AI-generated weekly insight summary** highlighting earning patterns, shortfalls, and night-shift underpayments.
+
+### Bonus Features
+- **Multilingual UI & AI replies** (English, हिन्दी, తెలుగు, தமிழ், ಕನ್ನಡ).
+- **Voice-based interaction** (Web Speech API microphone input + text-to-speech playback).
+- **Route safety score** based on area proxy data and time of day (Morning / Afternoon / Evening / Night).
+- **AI-generated complaint draft** with copy/download and 48-hour escalation guidance to the state Gig Worker Welfare Board.
+- **Fatigue/burnout detector** summing cumulative daily hours (>8 hrs triggers warning banner + gentle AI check-in).
+- **One-tap “I feel unsafe” trigger** using browser Geolocation API to draft a calm location-sharing alert with ready WhatsApp & SMS links for a trusted contact.
+- **Savings goal tracker** with quick deposits, timeline estimates, and AI coaching.
+- **Community fairness benchmark** blending seed baselines with logged job rates.
+
+## Tech Stack
+- **Frontend**: React 19, TanStack Start / Router, Vite, Tailwind CSS v4, Recharts, Tesseract.js, Web Speech API
+- **Backend**: Node.js, Express.js (`backend/server.js`)
+- **AI**: Groq Cloud API (`llama-3.3-70b-versatile`) with graceful offline fallback
+- **Database**: Supabase (PostgreSQL with RLS policies in `database/schema.sql`), automatic in-memory/local demo fallback when env vars are unset
+
+## How to Run Locally
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Configure environment variables (optional for demo mode, required for live Groq/Supabase)
+cp .env.example .env
+
+# 3. Start the Express backend API (port 3000)
+npm run server
+
+# 4. In a separate terminal, start the frontend dev server
+npm run dev
+```
+
+### Environment Variables (`.env`)
+
+```env
+GROQ_API_KEY=your_groq_api_key_here
+SUPABASE_URL=your_supabase_project_url_here
+SUPABASE_ANON_KEY=your_supabase_anon_key_here
+PORT=3000
+VITE_API_URL=http://localhost:3000
+```
+
+> **Security note**: Never commit `.env` or hardcode API keys in `ai.py` or `ai.js`. If an older key was previously committed, revoke and rotate it immediately in the Groq Console.
