@@ -101,9 +101,13 @@ export async function generateWeeklyInsights(
   }
 
   const topPlatform = Object.entries(stats.platformBreakdown).sort((a, b) => b[1] - a[1])[0];
+  const wowText =
+    stats.weekOverWeekPct !== null
+      ? ` That's ${stats.weekOverWeekPct >= 0 ? `${stats.weekOverWeekPct}% more` : `${Math.abs(stats.weekOverWeekPct)}% less`} than last week (₹${stats.currentWeekEarnings.toLocaleString("en-IN")} vs ₹${stats.previousWeekEarnings.toLocaleString("en-IN")}).`
+      : "";
   return {
     provider: "local-demo",
-    text: `You earned ₹${stats.totalEarnings.toLocaleString("en-IN")} across ${stats.totalJobs} job(s)${topPlatform ? `, led by ${topPlatform[0]} (₹${topPlatform[1].toLocaleString("en-IN")})` : ""}. ${stats.underpaidJobs} job(s) were flagged for possible underpayment${stats.totalShortfall > 0 ? ` (₹${stats.totalShortfall} gap)` : ""}${stats.nightUnderpaid > 0 ? `, with ${stats.nightUnderpaid} during night shifts` : ""}.`,
+    text: `You earned ₹${stats.currentWeekEarnings.toLocaleString("en-IN")} in the last 7 days${topPlatform ? `, led overall by ${topPlatform[0]} (₹${topPlatform[1].toLocaleString("en-IN")})` : ""}.${wowText} ${stats.underpaidJobs} job(s) were flagged for possible underpayment${stats.totalShortfall > 0 ? ` (₹${stats.totalShortfall} gap)` : ""}${stats.nightUnderpaid > 0 ? `, with ${stats.nightUnderpaid} during night shifts` : ""}.`,
   };
 }
 

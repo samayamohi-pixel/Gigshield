@@ -153,8 +153,12 @@ export async function weeklyInsights(jobs = [], stats = null, language = 'en') {
     const topPlatform = platforms[0] ? `${platforms[0][0]} (₹${platforms[0][1].toLocaleString('en-IN')})` : 'your top app';
     const shortfall = stats?.totalShortfall || 0;
     const nightCount = stats?.nightUnderpaid || 0;
+    const wow =
+      stats?.weekOverWeekPct != null
+        ? ` That's ${stats.weekOverWeekPct >= 0 ? `${stats.weekOverWeekPct}% more` : `${Math.abs(stats.weekOverWeekPct)}% less`} than last week (₹${Math.round(stats.currentWeekEarnings || 0).toLocaleString('en-IN')} vs ₹${Math.round(stats.previousWeekEarnings || 0).toLocaleString('en-IN')}).`
+        : '';
     return {
-      text: `You earned ₹${Math.round(total).toLocaleString('en-IN')} across ${jobs.length} logged jobs, led by ${topPlatform}. ${underpaid} job(s) were flagged for possible underpayment${shortfall > 0 ? ` (₹${Math.round(shortfall)} total gap)` : ''}${nightCount > 0 ? `, with ${nightCount} happening during night shifts` : ''}.`,
+      text: `You earned ₹${Math.round(total).toLocaleString('en-IN')} across ${jobs.length} logged jobs, led by ${topPlatform}.${wow} ${underpaid} job(s) were flagged for possible underpayment${shortfall > 0 ? ` (₹${Math.round(shortfall)} total gap)` : ''}${nightCount > 0 ? `, with ${nightCount} happening during night shifts` : ''}.`,
       provider: 'fallback',
     };
   }

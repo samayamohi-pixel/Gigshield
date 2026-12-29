@@ -25,6 +25,9 @@ function WeeklySummaryPage() {
   const [benchmarks, setBenchmarks] = useState<CommunityBenchmark[]>([]);
   const [stats, setStats] = useState<WeeklyStats>({
     totalEarnings: 0,
+    currentWeekEarnings: 0,
+    previousWeekEarnings: 0,
+    weekOverWeekPct: null,
     totalHoursWorked: 0,
     totalJobs: 0,
     underpaidJobs: 0,
@@ -68,7 +71,16 @@ function WeeklySummaryPage() {
     >
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Total Earned" value={formatINR(stats.totalEarnings)} tone="primary" />
+          <StatCard
+            label="Last 7 Days"
+            value={formatINR(stats.currentWeekEarnings || stats.totalEarnings)}
+            hint={
+              stats.weekOverWeekPct !== null
+                ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs prior week (${formatINR(stats.previousWeekEarnings)})`
+                : `All-time: ${formatINR(stats.totalEarnings)}`
+            }
+            tone={stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0 ? "warning" : "primary"}
+          />
           <StatCard label="Avg Hourly Rate" value={`${formatINR(stats.avgHourlyRate)}/hr`} />
           <StatCard
             label="Underpayment Rate"

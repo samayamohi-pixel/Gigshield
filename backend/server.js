@@ -20,7 +20,7 @@ import { calculateSavingsProgress } from '../logic/savings.js';
 import { calculateRouteSafety, inferTimeOfDay } from '../logic/safety.js';
 import { normalizeGigType } from '../utils/constants.js';
 import { isSupabaseConfigured, supabase } from '../config/supabase.js';
-import { createJob, getJobs, deleteJob } from '../services/jobsService.js';
+import { createJob, getJobs, updateJob, deleteJob } from '../services/jobsService.js';
 import { getSavings, createSavings, updateSavings } from '../services/savingsService.js';
 import { getProfile, updateProfile } from '../services/profilesService.js';
 
@@ -127,6 +127,46 @@ let demoJobs = [
     time_of_day: 'Evening',
     location: 'Koramangala',
     notes: 'Weekend bonus included',
+  },
+  // Previous week jobs so week-over-week delta computes out of the box
+  {
+    id: 'demo-prev-1',
+    platform: 'Swiggy',
+    gig_type: 'Food Delivery',
+    role: 'Food delivery',
+    payment: 1450,
+    distance: 90,
+    hours_worked: 7,
+    date: daysAgo(8),
+    time_of_day: 'Evening',
+    location: 'Koramangala',
+    notes: 'High demand weekend last week',
+  },
+  {
+    id: 'demo-prev-2',
+    platform: 'Uber',
+    gig_type: 'Cab',
+    role: 'Cab trip',
+    payment: 1850,
+    distance: 110,
+    hours_worked: 8,
+    date: daysAgo(10),
+    time_of_day: 'Afternoon',
+    location: 'Indiranagar',
+    notes: 'Airport trips last week',
+  },
+  {
+    id: 'demo-prev-3',
+    platform: 'Zomato',
+    gig_type: 'Food Delivery',
+    role: 'Food delivery',
+    payment: 1090,
+    distance: 78,
+    hours_worked: 6,
+    date: daysAgo(12),
+    time_of_day: 'Evening',
+    location: 'MG Road',
+    notes: 'Mid-week dinner orders',
   },
 ].map((job) => {
   const fairness = checkFairness(job);
@@ -328,6 +368,68 @@ app.post('/api/add-work', async (req, res) => {
       fatigue: dailyFatigue.isFatigued ? dailyFatigue : jobFatigue,
       dailyFatigue,
     });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.put('/api/jobs/:id', async (req, res) => {
+  try {
+    const userId = await resolveUserId(req);
+    const { id } = req.params;
+    const body = req.body || {};
+    const existing = await fetchAllJobs(userId);
+    const current = existing.find((j) => j.id === id);
+    if (!current) {
+      return res.status(404).json({ success: false, error: 'Job not found' });
+    }
+    const gigType = normalizeGigType(body.gig_type || body.category || current.gig_type, body.role || current.role);
+    const merged = {
+      ...current,
+      platform: body.platform ?? current.platform,
+      gig_type: gigType,
+      role: body.role ?? current.role,
+      payment: Number(body.payment ?? body.amount ?? current.payment),
+      distance: Number(body.distance ?? current.distance),
+      hours_worked: Number(body.hours_worked ?? body.hours ?? current.hours_worked),
+      date: body.date ?? current.date,
+      time_of_day: body.time_of_day ?? body.timeOfDay ?? current.time_of_day ?? inferTimeOfDay(),
+      location: body.location ?? body.area ?? current.location,
+      notes: body.notes ?? current.notes ?? '',
+    };
+
+    const fairness = checkFairness(merged);
+    const benchmark = await compareCommunityBenchmark(merged, existing.filter((j) => j.id !== id));
+    const safety = calculateRouteSafety(merged.location, merged.time_of_day);
+
+    const updates = {
+      platform: merged.platform,
+      gig_type: merged.gig_type,
+      role: merged.role,
+      payment: merged.payment,
+      distance: merged.distance,
+      hours_worked: merged.hours_worked,
+      date: merged.date,
+      time_of_day: merged.time_of_day,
+      location: merged.location,
+      notes: merged.notes,
+      expected_payment: fairness.expectedPayment,
+      community_average: benchmark.communityAverage ?? 0,
+      safety_score: safety.score,
+      status: fairness.status,
+    };
+
+    let saved;
+    if (isSupabaseConfigured && userId) {
+      saved = await updateJob(id, updates, userId);
+    } else {
+      const idx = demoJobs.findIndex((j) => j.id === id);
+      if (idx === -1) return res.status(404).json({ success: false, error: 'Job not found' });
+      demoJobs[idx] = { ...demoJobs[idx], ...updates };
+      saved = demoJobs[idx];
+    }
+
+    res.json({ success: true, job: saved, fairness, benchmark, safety });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }

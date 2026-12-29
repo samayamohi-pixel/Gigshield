@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { CheckCircle2, Clock, Mail, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { SectionCard } from "@/components/common/SectionCard";
 import { GeneratedDocCard } from "@/components/common/GeneratedDocCard";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -47,6 +49,43 @@ export const Route = createFileRoute("/complaint")({
   component: ComplaintPage,
 });
 
+type TrackedComplaint = {
+  id: string;
+  platform: string;
+  gigType: string;
+  issueType: string;
+  jobDate: string;
+  sentAt: string;
+  status: "sent" | "resolved";
+  message: string;
+};
+
+const COMPLAINTS_STORAGE_KEY = "gigshield_complaints_v1";
+
+function loadTrackedComplaints(): TrackedComplaint[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(COMPLAINTS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as TrackedComplaint[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveTrackedComplaints(items: TrackedComplaint[]) {
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(COMPLAINTS_STORAGE_KEY, JSON.stringify(items));
+  }
+}
+
+function getEscalationCountdown(sentAt: string): { label: string; due: boolean } {
+  const deadline = new Date(sentAt).getTime() + 48 * 60 * 60 * 1000;
+  const remainingMs = deadline - Date.now();
+  if (remainingMs <= 0) return { label: "48h passed — escalate to Welfare Board", due: true };
+  const hrs = Math.ceil(remainingMs / (60 * 60 * 1000));
+  return { label: `${hrs}h left before escalation`, due: false };
+}
+
 function ComplaintPage() {
   const search = Route.useSearch();
   const { t, language } = useLanguage();
@@ -64,12 +103,51 @@ function ComplaintPage() {
   const [workerName, setWorkerName] = useState("Ravi Kumar");
   const [draft, setDraft] = useState("");
   const [generating, setGenerating] = useState(false);
+  const [tracked, setTracked] = useState<TrackedComplaint[]>([]);
 
   useEffect(() => {
+    setTracked(loadTrackedComplaints());
     fetchProfile().then((p) => {
       if (p.full_name) setWorkerName(p.full_name);
     });
   }, []);
+
+  const markComplaintSent = () => {
+    if (!draft) return;
+    const item: TrackedComplaint = {
+      id: `cmp-${Date.now()}`,
+      platform,
+      gigType,
+      issueType: type,
+      jobDate: date,
+      sentAt: new Date().toISOString(),
+      status: "sent",
+      message: draft,
+    };
+    const next = [item, ...tracked];
+    setTracked(next);
+    saveTrackedComplaints(next);
+    toast.success("Logged to tracker — 48-hour escalation timer started!");
+  };
+
+  const toggleComplaintResolved = (id: string) => {
+    const next = tracked.map((c) =>
+      c.id === id ? { ...c, status: c.status === "resolved" ? ("sent" as const) : ("resolved" as const) } : c,
+    );
+    setTracked(next);
+    saveTrackedComplaints(next);
+  };
+
+  const deleteTrackedComplaint = (id: string) => {
+    const next = tracked.filter((c) => c.id !== id);
+    setTracked(next);
+    saveTrackedComplaints(next);
+    toast.success("Complaint record removed");
+  };
+
+  const mailtoUrl = draft
+    ? `mailto:?subject=${encodeURIComponent(`${platform} Support — ${type} (${date})`)}&body=${encodeURIComponent(draft)}`
+    : "#";
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -241,7 +319,93 @@ function ComplaintPage() {
             title="Ready-to-Send Complaint"
             content={draft}
             filename={`gigshield-complaint-${platform.toLowerCase()}.txt`}
+            actions={
+              <>
+                <Button asChild variant="outline" className="h-11 flex-1 rounded-xl sm:flex-none">
+                  <a href={mailtoUrl}>
+                    <Mail className="size-4" /> Open in Email
+                  </a>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={markComplaintSent}
+                  className="h-11 flex-1 rounded-xl sm:flex-none"
+                >
+                  <Clock className="size-4" /> Track 48h Escalation
+                </Button>
+              </>
+            }
           />
+        ) : null}
+
+        {tracked.length > 0 ? (
+          <SectionCard
+            title="Submitted Complaints (48h Escalation Tracker)"
+            description="Track follow-up deadlines so underpayment claims don't go ignored"
+          >
+            <div className="divide-y divide-border">
+              {tracked.map((item) => {
+                const timer = getEscalationCountdown(item.sentAt);
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">{item.platform}</span>
+                        <Badge variant="outline" className="rounded-full text-[11px]">
+                          {item.issueType}
+                        </Badge>
+                        <Badge
+                          variant={
+                            item.status === "resolved"
+                              ? "secondary"
+                              : timer.due
+                                ? "destructive"
+                                : "outline"
+                          }
+                          className="rounded-full text-[11px]"
+                        >
+                          {item.status === "resolved" ? "Resolved" : timer.label}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Job date: {item.jobDate} · Sent:{" "}
+                        {new Date(item.sentAt).toLocaleString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => toggleComplaintResolved(item.id)}
+                        className="rounded-xl"
+                      >
+                        <CheckCircle2 className="size-3.5" />
+                        {item.status === "resolved" ? "Reopen" : "Mark Resolved"}
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Delete complaint record"
+                        onClick={() => deleteTrackedComplaint(item.id)}
+                        className="rounded-xl text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </SectionCard>
         ) : null}
       </div>
     </AppShell>

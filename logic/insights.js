@@ -1,10 +1,37 @@
-// Generates weekly statistics summarizing a worker's jobs, to be passed to the AI module
+// Generates weekly statistics summarizing a worker's jobs, including week-over-week comparison
 import { roundNumber } from '../utils/helpers.js';
 import { JOB_STATUS } from '../utils/constants.js';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function generateWeeklyStats(jobs = []) {
+  const now = new Date();
+  now.setHours(23, 59, 59, 999);
+  const currentStart = new Date(now.getTime() - 6 * DAY_MS);
+  currentStart.setHours(0, 0, 0, 0);
+  const prevStart = new Date(currentStart.getTime() - 7 * DAY_MS);
+
+  const currentWeekJobs = [];
+  const previousWeekJobs = [];
+  for (const j of jobs) {
+    const d = j.date ? new Date(j.date) : null;
+    if (!d || isNaN(d.getTime())) continue;
+    if (d >= currentStart && d <= now) currentWeekJobs.push(j);
+    else if (d >= prevStart && d < currentStart) previousWeekJobs.push(j);
+  }
+
+  const currentWeekEarnings = roundNumber(
+    currentWeekJobs.reduce((sum, j) => sum + (Number(j.payment) || 0), 0)
+  );
+  const previousWeekEarnings = roundNumber(
+    previousWeekJobs.reduce((sum, j) => sum + (Number(j.payment) || 0), 0)
+  );
+  const weekOverWeekPct =
+    previousWeekEarnings > 0
+      ? roundNumber(((currentWeekEarnings - previousWeekEarnings) / previousWeekEarnings) * 100, 1)
+      : null;
+
   const totalEarnings = roundNumber(jobs.reduce((sum, j) => sum + (Number(j.payment) || 0), 0));
   const totalHoursWorked = roundNumber(
     jobs.reduce((sum, j) => sum + (Number(j.hours_worked) || 0), 0),
@@ -34,7 +61,7 @@ export function generateWeeklyStats(jobs = []) {
   for (const label of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
     dailyMap.set(label, 0);
   }
-  for (const j of jobs) {
+  for (const j of currentWeekJobs.length > 0 ? currentWeekJobs : jobs) {
     const d = j.date ? new Date(j.date) : null;
     if (!d || isNaN(d.getTime())) continue;
     const label = DAY_LABELS[d.getDay()];
@@ -50,6 +77,9 @@ export function generateWeeklyStats(jobs = []) {
 
   return {
     totalEarnings,
+    currentWeekEarnings,
+    previousWeekEarnings,
+    weekOverWeekPct,
     totalHoursWorked,
     totalJobs,
     underpaidJobs,

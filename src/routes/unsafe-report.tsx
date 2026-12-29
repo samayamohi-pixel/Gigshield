@@ -23,7 +23,14 @@ import { generateUnsafeAlert, generateUnsafeReport } from "@/lib/ai";
 import { safetyAreas, TIME_OF_DAY_OPTIONS, type TimeOfDay } from "@/lib/mock-data";
 import { useLanguage } from "@/lib/i18n";
 
+type UnsafeSearch = {
+  autotrigger?: string | undefined;
+};
+
 export const Route = createFileRoute("/unsafe-report")({
+  validateSearch: (search: Record<string, unknown>): UnsafeSearch => ({
+    autotrigger: typeof search["autotrigger"] === "string" ? search["autotrigger"] : undefined,
+  }),
   head: () => ({
     meta: [{ title: "Unsafe Report & Safety — GigShield" }],
   }),
@@ -31,6 +38,7 @@ export const Route = createFileRoute("/unsafe-report")({
 });
 
 function UnsafeReportPage() {
+  const { autotrigger } = Route.useSearch();
   const { t, language } = useLanguage();
   const [contactName, setContactName] = useState("Asha Kumar");
   const [contactPhone, setContactPhone] = useState("+91 98765 00000");
@@ -61,8 +69,14 @@ function UnsafeReportPage() {
       setWorkerName(p.full_name);
       if (p.trusted_contact_name) setContactName(p.trusted_contact_name);
       if (p.trusted_contact_phone) setContactPhone(p.trusted_contact_phone);
+      if (autotrigger === "1") {
+        setTimeout(() => {
+          grabGpsAndDraft();
+        }, 150);
+      }
     });
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autotrigger]);
 
   const grabGpsAndDraft = async () => {
     setLocating(true);

@@ -1,4 +1,5 @@
 import { Copy, Download, FileText } from "lucide-react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
 
@@ -8,10 +9,12 @@ export function GeneratedDocCard({
   title,
   content,
   filename,
+  actions,
 }: {
   title: string;
   content: string;
   filename: string;
+  actions?: ReactNode;
 }) {
   const copy = async () => {
     await navigator.clipboard.writeText(content);
@@ -52,6 +55,7 @@ export function GeneratedDocCard({
         <Button onClick={download} className="h-11 flex-1 rounded-xl sm:flex-none">
           <Download className="size-4" /> Download
         </Button>
+        {actions}
       </div>
     </motion.div>
   );

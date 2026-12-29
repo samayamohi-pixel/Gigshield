@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, Globe, ShieldCheck, AlertTriangle, HeartPulse, LogIn, LogOut } from "lucide-react";
+import { Bell, Globe, ShieldCheck, AlertTriangle, HeartPulse, LogIn, LogOut, ShieldAlert } from "lucide-react";
 import { getActiveSession, logout, type AuthSession } from "@/lib/auth";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
@@ -223,6 +223,19 @@ export function AppShell({
           {children}
         </motion.main>
       </div>
+
+      {/* Floating 1-tap SOS trigger available on every screen */}
+      {pathname !== "/unsafe-report" ? (
+        <Link
+          to="/unsafe-report"
+          search={{ autotrigger: "1" }}
+          aria-label="SOS — I Feel Unsafe"
+          className="fixed right-4 bottom-24 z-40 flex items-center gap-2 rounded-full bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground shadow-lg transition-transform hover:scale-105 active:scale-95 lg:right-6 lg:bottom-6"
+        >
+          <ShieldAlert className="size-4" />
+          <span>SOS</span>
+        </Link>
+      ) : null}
 
       {/* Mobile bottom navigation */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 backdrop-blur lg:hidden">

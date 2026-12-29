@@ -51,6 +51,7 @@ export type SafetyResult = {
 export type DailyFatigueResult = {
   date: string;
   hoursWorked: number;
+  streakDays: number;
   limitHours: number;
   level: "healthy" | "moderate" | "high";
   isFatigued: boolean;
@@ -59,6 +60,9 @@ export type DailyFatigueResult = {
 
 export type WeeklyStats = {
   totalEarnings: number;
+  currentWeekEarnings: number;
+  previousWeekEarnings: number;
+  weekOverWeekPct: number | null;
   totalHoursWorked: number;
   totalJobs: number;
   underpaidJobs: number;
@@ -196,6 +200,29 @@ export function computeBenchmarksLocal(jobs: GigJob[]): CommunityBenchmark[] {
 }
 
 export function computeStatsLocal(jobs: GigJob[]): WeeklyStats {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const now = new Date();
+  now.setHours(23, 59, 59, 999);
+  const currentStart = new Date(now.getTime() - 6 * DAY_MS);
+  currentStart.setHours(0, 0, 0, 0);
+  const prevStart = new Date(currentStart.getTime() - 7 * DAY_MS);
+
+  const currentWeekJobs: GigJob[] = [];
+  const previousWeekJobs: GigJob[] = [];
+  for (const j of jobs) {
+    const d = new Date(j.date);
+    if (isNaN(d.getTime())) continue;
+    if (d >= currentStart && d <= now) currentWeekJobs.push(j);
+    else if (d >= prevStart && d < currentStart) previousWeekJobs.push(j);
+  }
+
+  const currentWeekEarnings = Math.round(currentWeekJobs.reduce((s, j) => s + j.payment, 0));
+  const previousWeekEarnings = Math.round(previousWeekJobs.reduce((s, j) => s + j.payment, 0));
+  const weekOverWeekPct =
+    previousWeekEarnings > 0
+      ? Math.round(((currentWeekEarnings - previousWeekEarnings) / previousWeekEarnings) * 1000) / 10
+      : null;
+
   const totalEarnings = Math.round(jobs.reduce((s, j) => s + j.payment, 0));
   const totalHoursWorked = Math.round(jobs.reduce((s, j) => s + j.hours_worked, 0) * 10) / 10;
   const underpaidJobs = jobs.filter((j) => j.status === "Possible Underpayment").length;
@@ -209,6 +236,8 @@ export function computeStatsLocal(jobs: GigJob[]): WeeklyStats {
   const dayMap: Record<string, number> = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
   for (const j of jobs) {
     platformBreakdown[j.platform] = Math.round((platformBreakdown[j.platform] ?? 0) + j.payment);
+  }
+  for (const j of currentWeekJobs.length > 0 ? currentWeekJobs : jobs) {
     const d = new Date(j.date);
     if (!isNaN(d.getTime())) {
       const label = DAY_LABELS[d.getDay()] ?? "Mon";
@@ -221,6 +250,9 @@ export function computeStatsLocal(jobs: GigJob[]): WeeklyStats {
   }));
   return {
     totalEarnings,
+    currentWeekEarnings,
+    previousWeekEarnings,
+    weekOverWeekPct,
     totalHoursWorked,
     totalJobs: jobs.length,
     underpaidJobs,
@@ -234,27 +266,49 @@ export function computeStatsLocal(jobs: GigJob[]): WeeklyStats {
 
 export function computeDailyFatigueLocal(jobs: GigJob[], date?: string): DailyFatigueResult {
   const target = date ?? new Date().toISOString().slice(0, 10);
-  const hoursWorked =
-    Math.round(
-      jobs.filter((j) => j.date.slice(0, 10) === target).reduce((s, j) => s + j.hours_worked, 0) * 10,
-    ) / 10;
-  const isFatigued = hoursWorked > 8;
+  const byDate = new Map<string, number>();
+  for (const j of jobs) {
+    const key = j.date.slice(0, 10);
+    byDate.set(key, (byDate.get(key) ?? 0) + j.hours_worked);
+  }
+  const hoursWorked = Math.round((byDate.get(target) ?? 0) * 10) / 10;
+
+  let streakDays = 0;
+  const cursor = new Date(target);
+  for (let i = 0; i < 14; i++) {
+    const key = cursor.toISOString().slice(0, 10);
+    if ((byDate.get(key) ?? 0) >= 6) {
+      streakDays++;
+      cursor.setDate(cursor.getDate() - 1);
+    } else {
+      break;
+    }
+  }
+
+  const isFatigued = hoursWorked > 8 || streakDays >= 5;
   const level: DailyFatigueResult["level"] = isFatigued
     ? "high"
-    : hoursWorked >= 6
+    : hoursWorked >= 6 || streakDays >= 3
       ? "moderate"
       : "healthy";
+
+  let message: string | null = null;
+  if (hoursWorked > 8) {
+    message = `You have logged ${hoursWorked} hours today, exceeding the safe limit of 8 hours. Please take a break and hydrate.`;
+  } else if (streakDays >= 5) {
+    message = `You've worked long shifts for ${streakDays} consecutive days. Consider taking a rest day.`;
+  } else if (hoursWorked >= 6) {
+    message = `You've worked ${hoursWorked} hours today. Plan a short rest break soon.`;
+  }
+
   return {
     date: target,
     hoursWorked,
+    streakDays,
     limitHours: 8,
     level,
     isFatigued,
-    message: isFatigued
-      ? `You have logged ${hoursWorked} hours today, exceeding the safe limit of 8 hours. Please take a break and hydrate.`
-      : hoursWorked >= 6
-        ? `You've worked ${hoursWorked} hours today. Plan a short rest break soon.`
-        : null,
+    message,
   };
 }
 
@@ -418,6 +472,52 @@ export async function addJob(input: {
     dailyFatigue: computeDailyFatigueLocal(updated, input.date),
     source: "local",
   };
+}
+
+export async function updateExistingJob(
+  id: string,
+  input: {
+    platform: string;
+    gig_type: string;
+    role: string;
+    payment: number;
+    distance: number;
+    hours_worked: number;
+    date: string;
+    time_of_day: TimeOfDay;
+    location: string;
+    notes?: string | undefined;
+  },
+): Promise<GigJob> {
+  try {
+    const data = await apiFetch<{ success: boolean; job: GigJob }>(`/api/jobs/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+    if (data.success && data.job) return data.job;
+  } catch {
+    // local fallback below
+  }
+
+  const jobs = hydrateLocalJobs();
+  const fairness = evaluateFairnessLocal(input);
+  const safety = evaluateSafetyLocal(input.location, input.time_of_day);
+  const updatedList: GigJob[] = jobs.map((j) =>
+    j.id === id
+      ? {
+          ...j,
+          ...input,
+          notes: input.notes ?? j.notes ?? "",
+          expected_payment: fairness.expectedPayment,
+          safety_score: safety.score,
+          status: fairness.status,
+        }
+      : j,
+  );
+  saveLocalJobs(updatedList);
+  const updated = updatedList.find((j) => j.id === id);
+  if (!updated) throw new Error("Job not found");
+  return updated;
 }
 
 export async function removeJob(id: string): Promise<void> {

@@ -68,6 +68,7 @@ function AddWorkPage() {
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [ocrText, setOcrText] = useState<string>("");
+  const [previewUrl, setPreviewUrl] = useState<string>("");
 
   const fairnessPreview = useMemo(() => {
     const pay = Number(amount) || 0;
@@ -85,6 +86,8 @@ function AddWorkPage() {
   const handleScreenshot = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(URL.createObjectURL(file));
     setScanning(true);
     setScanProgress(0);
     setOcrText("");
@@ -177,6 +180,34 @@ function AddWorkPage() {
               Runs privately in your browser (Tesseract OCR)
             </div>
           </div>
+          {previewUrl ? (
+            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-border bg-secondary p-3 sm:flex-row sm:items-start">
+              <img
+                src={previewUrl}
+                alt="Uploaded earnings screenshot preview"
+                className="max-h-48 w-auto rounded-xl border border-border object-contain bg-card"
+              />
+              <div className="flex flex-1 flex-col gap-2">
+                <p className="text-xs font-semibold">Screenshot preview attached</p>
+                <p className="text-xs text-muted-foreground">
+                  Double-check the auto-filled fare, distance, and hours below before saving.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="w-fit rounded-xl bg-card"
+                  onClick={() => {
+                    URL.revokeObjectURL(previewUrl);
+                    setPreviewUrl("");
+                    setOcrText("");
+                  }}
+                >
+                  Clear preview
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {ocrText ? (
             <details className="mt-3 rounded-xl bg-secondary p-3 text-xs">
               <summary className="cursor-pointer font-medium">View extracted OCR text</summary>

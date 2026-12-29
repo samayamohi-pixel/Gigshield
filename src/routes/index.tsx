@@ -45,6 +45,9 @@ function DashboardPage() {
   const [jobs, setJobs] = useState<GigJob[]>([]);
   const [stats, setStats] = useState<WeeklyStats>({
     totalEarnings: 0,
+    currentWeekEarnings: 0,
+    previousWeekEarnings: 0,
+    weekOverWeekPct: null,
     totalHoursWorked: 0,
     totalJobs: 0,
     underpaidJobs: 0,
@@ -151,10 +154,18 @@ function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label={t("dash.weeklyEarnings")}
-            value={formatINR(stats.totalEarnings)}
-            hint={`Avg ${formatINR(stats.avgHourlyRate)}/hr across platforms`}
+            value={formatINR(stats.currentWeekEarnings || stats.totalEarnings)}
+            hint={
+              stats.weekOverWeekPct !== null
+                ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs last week (${formatINR(stats.previousWeekEarnings)})`
+                : `Avg ${formatINR(stats.avgHourlyRate)}/hr across platforms`
+            }
             icon={IndianRupee}
-            tone="primary"
+            tone={
+              stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0
+                ? "warning"
+                : "primary"
+            }
           />
           <StatCard
             label={t("dash.hoursWorked")}
