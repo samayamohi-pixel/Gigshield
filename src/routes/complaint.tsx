@@ -22,13 +22,13 @@ import { fetchProfile } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
 
 type ComplaintSearch = {
-  platform?: string;
-  gigType?: string;
-  date?: string;
-  actualFare?: string;
-  expectedFare?: string;
-  distance?: string;
-  hoursWorked?: string;
+  platform?: string | undefined;
+  gigType?: string | undefined;
+  date?: string | undefined;
+  actualFare?: string | undefined;
+  expectedFare?: string | undefined;
+  distance?: string | undefined;
+  hoursWorked?: string | undefined;
 };
 
 export const Route = createFileRoute("/complaint")({

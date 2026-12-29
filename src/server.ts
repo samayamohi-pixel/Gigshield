@@ -2,9 +2,7 @@ import { consumeLastCapturedError, describeError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { createStartHandler, defaultStreamHandler } from "@tanstack/react-start/server";
 
-const startHandler = createStartHandler({
-  defaultStreamHandler,
-});
+const startHandler = createStartHandler(defaultStreamHandler);
 
 export default {
   async fetch(request: Request): Promise<Response> {

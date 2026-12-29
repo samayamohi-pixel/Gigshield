@@ -5,7 +5,8 @@
  * Automatically falls back to deterministic local responses if the backend isn't running.
  */
 import { apiFetch, evaluateFairnessLocal } from "./api";
-import type { GigJob, WeeklyStats } from "./api";
+import type { WeeklyStats } from "./api";
+import type { GigJob } from "./mock-data";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
