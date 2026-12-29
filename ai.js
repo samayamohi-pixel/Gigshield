@@ -287,3 +287,22 @@ export async function unsafeAlert(location, details = '', contactName = 'friend'
   ]);
   return { text, provider: 'groq' };
 }
+
+// ---------- 7. MULTILINGUAL TRANSLATION ----------
+export async function translateText(text, targetLanguage = 'en') {
+  if (!text || targetLanguage === 'en') {
+    return { text, provider: 'passthrough' };
+  }
+  if (!isGroqConfigured()) {
+    return { text, provider: 'fallback' };
+  }
+  const label = LANGUAGE_LABELS[targetLanguage] || targetLanguage;
+  const translated = await callGroqMessages([
+    {
+      role: 'system',
+      content: `Translate the user's message naturally into ${label}. Preserve numbers, dates, and ₹ currency symbols. Return only the translated text with no explanation.`,
+    },
+    { role: 'user', content: String(text) },
+  ]);
+  return { text: translated, provider: 'groq' };
+}

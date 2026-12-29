@@ -21,12 +21,13 @@ export const Route = createFileRoute("/profile")({
 });
 
 function ProfilePage() {
-  const { language, setLanguage } = useLanguage();
+  const { t, language, setLanguage } = useLanguage();
   const [profile, setProfile] = useState<WorkerProfile>(defaultProfile);
   const [health, setHealth] = useState({
     online: false,
     groqConfigured: false,
     supabaseConfigured: false,
+    twilioConfigured: false,
     storage: "checking...",
   });
   const [saving, setSaving] = useState(false);
@@ -50,15 +51,15 @@ function ProfilePage() {
 
   return (
     <AppShell
-      title="Profile & Safety Contacts"
-      subtitle="Manage your worker details, language, and trusted contact for emergencies."
+      title={t("profile.title")}
+      subtitle={t("profile.subtitle")}
     >
       <div className="space-y-6">
         <SectionCard title="Worker Details">
           <form onSubmit={handleSave} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="pName">Full Name</Label>
+                <Label htmlFor="pName">{t("profile.fullName")}</Label>
                 <Input
                   id="pName"
                   value={profile.full_name}
@@ -67,7 +68,7 @@ function ProfilePage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="pPhone">Phone</Label>
+                <Label htmlFor="pPhone">{t("profile.phone")}</Label>
                 <Input
                   id="pPhone"
                   value={profile.phone}
@@ -76,7 +77,7 @@ function ProfilePage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="pEmail">Email</Label>
+                <Label htmlFor="pEmail">{t("profile.email")}</Label>
                 <Input
                   id="pEmail"
                   type="email"
@@ -86,7 +87,7 @@ function ProfilePage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="pCity">City</Label>
+                <Label htmlFor="pCity">{t("profile.city")}</Label>
                 <Input
                   id="pCity"
                   value={profile.city}
@@ -95,7 +96,7 @@ function ProfilePage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="pLang">Preferred Language</Label>
+                <Label htmlFor="pLang">{t("profile.language")}</Label>
                 <select
                   id="pLang"
                   value={language}
@@ -142,13 +143,13 @@ function ProfilePage() {
             </div>
 
             <Button type="submit" disabled={saving} className="h-11 rounded-xl px-6">
-              {saving ? "Saving..." : "Save Profile"}
+              {saving ? "Saving..." : t("profile.save")}
             </Button>
           </form>
         </SectionCard>
 
-        <SectionCard title="System Status" description="Live integration diagnostics">
-          <div className="grid gap-3 sm:grid-cols-3">
+        <SectionCard title={t("profile.status")} description="Live integration diagnostics">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex items-center justify-between rounded-2xl bg-secondary p-3.5">
               <span className="flex items-center gap-2 text-sm font-medium">
                 <Server className="size-4 text-primary" /> Backend API
@@ -177,6 +178,17 @@ function ProfilePage() {
                 className="rounded-full"
               >
                 {health.supabaseConfigured ? "Supabase" : "Demo Store"}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl bg-secondary p-3.5">
+              <span className="flex items-center gap-2 text-sm font-medium">
+                <ShieldCheck className="size-4 text-primary" /> Twilio SMS
+              </span>
+              <Badge
+                variant={health.twilioConfigured ? "secondary" : "outline"}
+                className="rounded-full"
+              >
+                {health.twilioConfigured ? "Active" : "WA/SMS Link"}
               </Badge>
             </div>
           </div>

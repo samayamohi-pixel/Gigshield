@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, Globe, ShieldCheck, AlertTriangle, HeartPulse } from "lucide-react";
+import { Bell, Globe, ShieldCheck, AlertTriangle, HeartPulse, LogIn, LogOut } from "lucide-react";
+import { getActiveSession, logout, type AuthSession } from "@/lib/auth";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 
@@ -34,10 +35,14 @@ export function AppShell({
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { language, setLanguage, t } = useLanguage();
   const [profile, setProfile] = useState<WorkerProfile>(defaultUser);
+  const [session, setSession] = useState<AuthSession | null>(null);
   const [alerts, setAlerts] = useState<{ title: string; body: string; tone: "warn" | "fatigue" }[]>([]);
 
   useEffect(() => {
     let active = true;
+    getActiveSession().then((s) => {
+      if (active) setSession(s);
+    });
     fetchProfile().then((p) => {
       if (active) setProfile(p);
     });
@@ -100,9 +105,32 @@ export function AppShell({
             );
           })}
         </nav>
-        <div className="border-t border-border px-5 py-4">
-          <p className="text-sm font-semibold">{profile.full_name}</p>
-          <p className="truncate text-xs text-muted-foreground">{profile.email || profile.phone}</p>
+        <div className="space-y-2 border-t border-border px-5 py-4">
+          <div>
+            <p className="text-sm font-semibold">{session?.name || profile.full_name}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {session?.email || profile.email || profile.phone}
+            </p>
+          </div>
+          {session ? (
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                setSession(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <LogOut className="size-3.5" /> {t("auth.signOut", "Sign Out")}
+            </button>
+          ) : (
+            <Link
+              to="/login"
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary-soft"
+            >
+              <LogIn className="size-3.5" /> {t("auth.signIn", "Sign In")}
+            </Link>
+          )}
         </div>
       </aside>
 

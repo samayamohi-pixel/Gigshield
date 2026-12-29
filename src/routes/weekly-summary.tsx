@@ -20,7 +20,7 @@ export const Route = createFileRoute("/weekly-summary")({
 });
 
 function WeeklySummaryPage() {
-  const { language } = useLanguage();
+  const { t, language } = useLanguage();
   const [jobs, setJobs] = useState<GigJob[]>([]);
   const [benchmarks, setBenchmarks] = useState<CommunityBenchmark[]>([]);
   const [stats, setStats] = useState<WeeklyStats>({
@@ -63,8 +63,8 @@ function WeeklySummaryPage() {
 
   return (
     <AppShell
-      title="Weekly Summary"
-      subtitle="AI insights, multi-platform breakdown, and fairness benchmarks."
+      title={t("weekly.title")}
+      subtitle={t("weekly.subtitle")}
     >
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

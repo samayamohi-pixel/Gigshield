@@ -23,7 +23,7 @@ export const Route = createFileRoute("/savings")({
 });
 
 function SavingsPage() {
-  const { language } = useLanguage();
+  const { t, language } = useLanguage();
   const [goal, setGoal] = useState<SavingsGoal>(defaultSavings);
   const [weeklyAvg, setWeeklyAvg] = useState<number>(3500);
   const [advice, setAdvice] = useState<string>("Loading personalized savings advice...");
@@ -69,26 +69,26 @@ function SavingsPage() {
 
   return (
     <AppShell
-      title="Savings Goal Tracker"
-      subtitle="Set a target and let AI adapt your plan to real earnings trends."
+      title={t("savings.title")}
+      subtitle={t("savings.subtitle")}
     >
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard
-            label="Saved So Far"
+            label={t("savings.savedSoFar")}
             value={formatINR(goal.current_saved)}
             hint={`${pct}% of ${formatINR(goal.goal_amount)}`}
             icon={PiggyBank}
             tone="primary"
           />
           <StatCard
-            label="Remaining"
+            label={t("savings.remaining")}
             value={formatINR(remaining)}
             hint={goal.goal_name}
             icon={TrendingUp}
           />
           <StatCard
-            label="Estimated Timeline"
+            label={t("savings.timeline")}
             value={estWeeks === 0 ? "Reached!" : `${estWeeks} week${estWeeks > 1 ? "s" : ""}`}
             hint={`At ~${formatINR(suggestedWeeklySave)}/week`}
             tone={estWeeks === 0 ? "success" : "default"}
@@ -114,7 +114,7 @@ function SavingsPage() {
         </SectionCard>
 
         <SectionCard
-          title="AI Savings Coach"
+          title={t("savings.coach")}
           className="border-primary/20 bg-primary-soft/60"
         >
           <div className="flex items-start gap-3">
@@ -125,7 +125,7 @@ function SavingsPage() {
           </div>
         </SectionCard>
 
-        <SectionCard title="Edit Goal">
+        <SectionCard title={t("savings.editGoal")}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -166,7 +166,7 @@ function SavingsPage() {
             </div>
             <div className="flex items-end">
               <Button type="submit" disabled={saving} className="h-11 w-full rounded-xl">
-                {saving ? "Saving..." : "Update Goal"}
+                {saving ? "Saving..." : t("savings.update")}
               </Button>
             </div>
           </form>

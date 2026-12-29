@@ -31,7 +31,7 @@ type SpeechRecognitionCtor = new () => {
 };
 
 function AssistantPage() {
-  const { language, speechLang } = useLanguage();
+  const { t, language, speechLang } = useLanguage();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
@@ -134,8 +134,8 @@ function AssistantPage() {
 
   return (
     <AppShell
-      title="AI Assistant"
-      subtitle="Voice & multilingual companion for fair wages, rights, and safety."
+      title={t("assistant.title")}
+      subtitle={t("assistant.subtitle")}
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">

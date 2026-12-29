@@ -90,6 +90,9 @@ function UnsafeReportPage() {
       setAlertDraft(res.alertDraft);
       setWhatsappUrl(res.whatsappUrl);
       setSmsUrl(res.smsUrl);
+      if (res.smsSent) {
+        toast.success(`Emergency SMS sent automatically to ${contactName} via Twilio!`);
+      }
       setLocating(false);
     }
   };
@@ -117,8 +120,8 @@ function UnsafeReportPage() {
 
   return (
     <AppShell
-      title="Safety & Unsafe Trigger"
-      subtitle="One-tap emergency alert, live GPS draft, and route safety scoring."
+      title={t("unsafe.title")}
+      subtitle={t("unsafe.subtitle")}
     >
       <div className="space-y-6">
         {/* 1-Tap Emergency Alert */}
@@ -193,7 +196,7 @@ function UnsafeReportPage() {
 
         {/* Route Safety Score Checker */}
         <SectionCard
-          title="AI Route Safety Score"
+          title={t("unsafe.routeChecker")}
           description="Proxy score based on area lighting, traffic, and shift timing."
         >
           <div className="grid gap-4 sm:grid-cols-3">
@@ -229,7 +232,7 @@ function UnsafeReportPage() {
             </div>
             <div className="flex items-end">
               <Button onClick={handleCheckSafety} className="h-11 w-full rounded-xl">
-                Check Safety Score
+                {t("unsafe.checkBtn")}
               </Button>
             </div>
           </div>
@@ -269,7 +272,7 @@ function UnsafeReportPage() {
         </SectionCard>
 
         {/* Formal Safety Incident Report */}
-        <SectionCard title="File Formal Incident Report">
+        <SectionCard title={t("unsafe.incidentTitle")}>
           <form onSubmit={handleIncidentSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="incIssue">Incident Category</Label>

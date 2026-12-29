@@ -202,19 +202,26 @@ export async function generateUnsafeAlert(input: {
   contactName?: string;
   contactPhone?: string;
   language?: string;
-}): Promise<{ alertDraft: string; whatsappUrl: string; smsUrl: string }> {
+}): Promise<{
+  alertDraft: string;
+  whatsappUrl: string;
+  smsUrl: string;
+  smsSent?: boolean | undefined;
+}> {
   try {
     const data = await apiFetch<{
       success: boolean;
       alertDraft: string;
       whatsappUrl: string;
       smsUrl: string;
+      smsDispatch?: { sent: boolean };
     }>("/api/unsafe", { method: "POST", body: JSON.stringify(input) });
     if (data.success) {
       return {
         alertDraft: data.alertDraft,
         whatsappUrl: data.whatsappUrl,
         smsUrl: data.smsUrl,
+        smsSent: data.smsDispatch?.sent,
       };
     }
   } catch {

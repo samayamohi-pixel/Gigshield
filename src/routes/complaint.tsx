@@ -49,7 +49,7 @@ export const Route = createFileRoute("/complaint")({
 
 function ComplaintPage() {
   const search = Route.useSearch();
-  const { language } = useLanguage();
+  const { t, language } = useLanguage();
 
   const [platform, setPlatform] = useState(search.platform || "Swiggy");
   const [gigType, setGigType] = useState(search.gigType || "Food Delivery");
@@ -98,8 +98,8 @@ function ComplaintPage() {
 
   return (
     <AppShell
-      title="Complaint Generator"
-      subtitle="Generate a formal, copy-paste-ready dispute message with 48-hour escalation guidance."
+      title={t("complaint.title")}
+      subtitle={t("complaint.subtitle")}
     >
       <div className="space-y-6">
         <SectionCard title="Complaint Details">
@@ -231,7 +231,7 @@ function ComplaintPage() {
             </div>
 
             <Button type="submit" disabled={generating} className="h-12 w-full rounded-xl">
-              {generating ? "Drafting complaint..." : "Generate AI Complaint Draft"}
+              {generating ? "Drafting complaint..." : t("complaint.generate")}
             </Button>
           </form>
         </SectionCard>

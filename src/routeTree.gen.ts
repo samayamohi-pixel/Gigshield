@@ -14,8 +14,10 @@ import { Route as AddWorkRouteImport } from './routes/add-work'
 import { Route as AssistantRouteImport } from './routes/assistant'
 import { Route as ComplaintRouteImport } from './routes/complaint'
 import { Route as HistoryRouteImport } from './routes/history'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SavingsRouteImport } from './routes/savings'
+import { Route as SignupRouteImport } from './routes/signup'
 import { Route as UnsafeReportRouteImport } from './routes/unsafe-report'
 import { Route as WeeklySummaryRouteImport } from './routes/weekly-summary'
 
@@ -44,6 +46,11 @@ const HistoryRoute = HistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -52,6 +59,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const SavingsRoute = SavingsRouteImport.update({
   id: '/savings',
   path: '/savings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UnsafeReportRoute = UnsafeReportRouteImport.update({
@@ -71,8 +83,10 @@ export interface FileRoutesByFullPath {
   '/assistant': typeof AssistantRoute
   '/complaint': typeof ComplaintRoute
   '/history': typeof HistoryRoute
+  '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/savings': typeof SavingsRoute
+  '/signup': typeof SignupRoute
   '/unsafe-report': typeof UnsafeReportRoute
   '/weekly-summary': typeof WeeklySummaryRoute
 }
@@ -82,8 +96,10 @@ export interface FileRoutesByTo {
   '/assistant': typeof AssistantRoute
   '/complaint': typeof ComplaintRoute
   '/history': typeof HistoryRoute
+  '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/savings': typeof SavingsRoute
+  '/signup': typeof SignupRoute
   '/unsafe-report': typeof UnsafeReportRoute
   '/weekly-summary': typeof WeeklySummaryRoute
 }
@@ -94,8 +110,10 @@ export interface FileRoutesById {
   '/assistant': typeof AssistantRoute
   '/complaint': typeof ComplaintRoute
   '/history': typeof HistoryRoute
+  '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/savings': typeof SavingsRoute
+  '/signup': typeof SignupRoute
   '/unsafe-report': typeof UnsafeReportRoute
   '/weekly-summary': typeof WeeklySummaryRoute
 }
@@ -107,8 +125,10 @@ export interface FileRouteTypes {
     | '/assistant'
     | '/complaint'
     | '/history'
+    | '/login'
     | '/profile'
     | '/savings'
+    | '/signup'
     | '/unsafe-report'
     | '/weekly-summary'
   fileRoutesByTo: FileRoutesByTo
@@ -118,8 +138,10 @@ export interface FileRouteTypes {
     | '/assistant'
     | '/complaint'
     | '/history'
+    | '/login'
     | '/profile'
     | '/savings'
+    | '/signup'
     | '/unsafe-report'
     | '/weekly-summary'
   id:
@@ -129,8 +151,10 @@ export interface FileRouteTypes {
     | '/assistant'
     | '/complaint'
     | '/history'
+    | '/login'
     | '/profile'
     | '/savings'
+    | '/signup'
     | '/unsafe-report'
     | '/weekly-summary'
   fileRoutesById: FileRoutesById
@@ -141,8 +165,10 @@ export interface RootRouteChildren {
   AssistantRoute: typeof AssistantRoute
   ComplaintRoute: typeof ComplaintRoute
   HistoryRoute: typeof HistoryRoute
+  LoginRoute: typeof LoginRoute
   ProfileRoute: typeof ProfileRoute
   SavingsRoute: typeof SavingsRoute
+  SignupRoute: typeof SignupRoute
   UnsafeReportRoute: typeof UnsafeReportRoute
   WeeklySummaryRoute: typeof WeeklySummaryRoute
 }
@@ -184,6 +210,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -196,6 +229,13 @@ declare module '@tanstack/react-router' {
       path: '/savings'
       fullPath: '/savings'
       preLoaderRoute: typeof SavingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/unsafe-report': {
@@ -221,8 +261,10 @@ const rootRouteChildren: RootRouteChildren = {
   AssistantRoute: AssistantRoute,
   ComplaintRoute: ComplaintRoute,
   HistoryRoute: HistoryRoute,
+  LoginRoute: LoginRoute,
   ProfileRoute: ProfileRoute,
   SavingsRoute: SavingsRoute,
+  SignupRoute: SignupRoute,
   UnsafeReportRoute: UnsafeReportRoute,
   WeeklySummaryRoute: WeeklySummaryRoute,
 }

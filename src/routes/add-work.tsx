@@ -144,8 +144,8 @@ function AddWorkPage() {
 
   return (
     <AppShell
-      title="Add Work"
-      subtitle="Log a shift manually or scan an app screenshot with OCR."
+      title={t("add.title")}
+      subtitle={t("add.subtitle")}
     >
       <div className="space-y-6">
         {/* OCR Screenshot Scanner */}
@@ -259,11 +259,11 @@ function AddWorkPage() {
         ) : null}
 
         {/* Manual Form */}
-        <SectionCard title="Job Details">
+        <SectionCard title={t("add.jobDetails")}>
           <form onSubmit={onSubmit} className="space-y-5">
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>Gig Type (Fairness Formula)</Label>
+                <Label>{t("add.gigType")}</Label>
                 <Select value={gigType} onValueChange={setGigType}>
                   <SelectTrigger className="h-12 w-full rounded-xl">
                     <SelectValue placeholder="Select gig type" />
@@ -279,7 +279,7 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Platform</Label>
+                <Label>{t("add.platform")}</Label>
                 <Select value={platform} onValueChange={setPlatform}>
                   <SelectTrigger className="h-12 w-full rounded-xl">
                     <SelectValue placeholder="Select platform" />
@@ -295,7 +295,7 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="amount">Amount Earned (₹)</Label>
+                <Label htmlFor="amount">{t("add.amount")}</Label>
                 <Input
                   id="amount"
                   type="number"
@@ -343,7 +343,7 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="date">Date</Label>
+                <Label htmlFor="date">{t("add.date")}</Label>
                 <Input
                   id="date"
                   type="date"
@@ -355,7 +355,7 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Time of Day (Shift)</Label>
+                <Label>{t("add.timeOfDay")}</Label>
                 <Select value={timeOfDay} onValueChange={(v) => setTimeOfDay(v as TimeOfDay)}>
                   <SelectTrigger className="h-12 w-full rounded-xl">
                     <SelectValue />
@@ -371,7 +371,7 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="location">Area / Locality</Label>
+                <Label htmlFor="location">{t("add.location")}</Label>
                 <Input
                   id="location"
                   list="gigshield-areas"
@@ -400,7 +400,7 @@ function AddWorkPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="notes">Notes</Label>
+              <Label htmlFor="notes">{t("add.notes")}</Label>
               <Textarea
                 id="notes"
                 rows={3}

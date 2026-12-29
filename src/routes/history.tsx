@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { fetchJobs, removeJob } from "@/lib/api";
 import { formatINR, type CommunityBenchmark, type GigJob } from "@/lib/mock-data";
+import { useLanguage } from "@/lib/i18n";
 
 export const Route = createFileRoute("/history")({
   head: () => ({
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/history")({
 });
 
 function HistoryPage() {
+  const { t } = useLanguage();
   const [jobs, setJobs] = useState<GigJob[]>([]);
   const [benchmarks, setBenchmarks] = useState<CommunityBenchmark[]>([]);
   const [filter, setFilter] = useState<"all" | "underpaid" | "fair">("all");
@@ -50,8 +52,8 @@ function HistoryPage() {
 
   return (
     <AppShell
-      title="Job History"
-      subtitle="Compare actual payouts against fair formulas and crowdsourced community rates."
+      title={t("history.title")}
+      subtitle={t("history.subtitle")}
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-2">
@@ -178,7 +180,7 @@ function HistoryPage() {
         </SectionCard>
 
         <SectionCard
-          title="Community Fairness Benchmark"
+          title={t("history.benchmarkTitle")}
           description="Crowdsourced baseline rates blended from seed data and logged jobs"
           action={<Users className="size-5 text-primary" />}
         >

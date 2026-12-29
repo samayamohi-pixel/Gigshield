@@ -9,6 +9,7 @@ import {
   fatigueAdvice,
   savingsAdvice,
   unsafeAlert,
+  translateText,
   isGroqConfigured,
 } from '../ai.js';
 import { checkFairness } from '../logic/fairness.js';
@@ -18,7 +19,7 @@ import { generateWeeklyStats } from '../logic/insights.js';
 import { calculateSavingsProgress } from '../logic/savings.js';
 import { calculateRouteSafety, inferTimeOfDay } from '../logic/safety.js';
 import { normalizeGigType } from '../utils/constants.js';
-import { isSupabaseConfigured } from '../config/supabase.js';
+import { isSupabaseConfigured, supabase } from '../config/supabase.js';
 import { createJob, getJobs, deleteJob } from '../services/jobsService.js';
 import { getSavings, createSavings, updateSavings } from '../services/savingsService.js';
 import { getProfile, updateProfile } from '../services/profilesService.js';
@@ -157,8 +158,59 @@ let demoProfile = {
   trusted_contact_phone: '+91 98765 00000',
 };
 
-function getUserId(req) {
-  return req.headers['x-user-id'] || req.query.userId || req.body?.userId || null;
+// Verifies Supabase JWT when Supabase is configured; never trusts arbitrary caller user IDs
+async function resolveUserId(req) {
+  const authHeader = req.headers.authorization || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+
+  if (isSupabaseConfigured && supabase && bearer) {
+    try {
+      const { data, error } = await supabase.auth.getUser(bearer);
+      if (!error && data?.user?.id) {
+        return data.user.id;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+function isTwilioConfigured() {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_FROM_NUMBER;
+  return Boolean(
+    sid &&
+      token &&
+      from &&
+      !sid.includes('your_twilio') &&
+      !token.includes('your_twilio')
+  );
+}
+
+async function sendTwilioSms(toPhone, body) {
+  if (!isTwilioConfigured() || !toPhone) return { sent: false, reason: 'not_configured' };
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_FROM_NUMBER;
+  const auth = Buffer.from(`${sid}:${token}`).toString('base64');
+  const params = new URLSearchParams({ To: toPhone, From: from, Body: body });
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${auth}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: params.toString(),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    return { sent: false, reason: `twilio_${res.status}`, detail: errText.slice(0, 120) };
+  }
+  const data = await res.json();
+  return { sent: true, sid: data.sid };
 }
 
 async function fetchAllJobs(userId) {
@@ -192,6 +244,7 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     groqConfigured: isGroqConfigured(),
     supabaseConfigured: isSupabaseConfigured,
+    twilioConfigured: isTwilioConfigured(),
     storage: isSupabaseConfigured ? 'supabase' : 'in-memory-demo',
   });
 });
@@ -199,7 +252,7 @@ app.get('/api/health', (_req, res) => {
 // ---------- JOBS & ADD WORK ----------
 app.get('/api/jobs', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const jobs = await fetchAllJobs(userId);
     const enriched = await Promise.all(jobs.map((j) => enrichJob(j, jobs)));
     res.json({ success: true, jobs: enriched, benchmarks: computeCommunityBenchmarks(jobs) });
@@ -210,7 +263,7 @@ app.get('/api/jobs', async (req, res) => {
 
 app.post('/api/add-work', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const body = req.body || {};
     const gigType = normalizeGigType(body.gig_type || body.category, body.role);
     const payment = Number(body.payment ?? body.amount ?? 0);
@@ -282,7 +335,7 @@ app.post('/api/add-work', async (req, res) => {
 
 app.delete('/api/jobs/:id', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const { id } = req.params;
     if (isSupabaseConfigured && userId) {
       await deleteJob(id, userId);
@@ -298,7 +351,7 @@ app.delete('/api/jobs/:id', async (req, res) => {
 // ---------- DASHBOARD & BENCHMARKS ----------
 app.get('/api/dashboard', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const jobs = await fetchAllJobs(userId);
     const stats = generateWeeklyStats(jobs);
     const benchmarks = computeCommunityBenchmarks(jobs);
@@ -322,7 +375,7 @@ app.get('/api/dashboard', async (req, res) => {
 
 app.get('/api/benchmarks', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const jobs = await fetchAllJobs(userId);
     res.json({ success: true, benchmarks: computeCommunityBenchmarks(jobs) });
   } catch (error) {
@@ -340,7 +393,7 @@ app.post('/api/safety-score', (req, res) => {
 // ---------- SAVINGS ----------
 app.get('/api/savings', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const jobs = await fetchAllJobs(userId);
     const stats = generateWeeklyStats(jobs);
     const savingsRow = isSupabaseConfigured && userId ? await getSavings(userId) : demoSavings;
@@ -353,7 +406,7 @@ app.get('/api/savings', async (req, res) => {
 
 app.post('/api/savings', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const { goal_name, goal_amount, current_saved } = req.body || {};
     const updates = {
       goal_name: goal_name || demoSavings.goal_name,
@@ -384,7 +437,7 @@ app.post('/api/savings', async (req, res) => {
 // ---------- PROFILE ----------
 app.get('/api/profile', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const profile = isSupabaseConfigured && userId ? await getProfile(userId) : demoProfile;
     res.json({ success: true, profile: profile || demoProfile });
   } catch (error) {
@@ -394,7 +447,7 @@ app.get('/api/profile', async (req, res) => {
 
 app.put('/api/profile', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const updates = {
       full_name: req.body?.full_name ?? demoProfile.full_name,
       phone: req.body?.phone ?? demoProfile.phone,
@@ -432,7 +485,7 @@ app.post('/api/chat', async (req, res) => {
 
 app.post('/api/insights', async (req, res) => {
   try {
-    const userId = getUserId(req);
+    const userId = await resolveUserId(req);
     const language = req.body?.language || 'en';
     const jobs = Array.isArray(req.body?.jobs) ? req.body.jobs : await fetchAllJobs(userId);
     const stats = generateWeeklyStats(jobs);
@@ -494,13 +547,29 @@ app.post('/api/unsafe', async (req, res) => {
     const result = await unsafeAlert(location, details, contactName, language);
     const encodedMsg = encodeURIComponent(result.text);
     const cleanPhone = String(contactPhone || '').replace(/[^\d+]/g, '');
+    const smsDispatch = isTwilioConfigured()
+      ? await sendTwilioSms(cleanPhone, result.text)
+      : { sent: false, reason: 'not_configured' };
     res.json({
       success: true,
       alertDraft: result.text,
       provider: result.provider,
+      smsDispatch,
       whatsappUrl: `https://wa.me/${cleanPhone.replace(/^\+/, '')}?text=${encodedMsg}`,
       smsUrl: `sms:${cleanPhone}?body=${encodedMsg}`,
     });
+  } catch (error) {
+    res.status(502).json({ success: false, error: error.message });
+  }
+});
+
+// ---------- TRANSLATION ENDPOINT ----------
+app.post('/api/translate', async (req, res) => {
+  try {
+    const { text, targetLanguage = 'en' } = req.body || {};
+    if (!text) return res.status(400).json({ success: false, error: 'Text missing' });
+    const result = await translateText(text, targetLanguage);
+    res.json({ success: true, translatedText: result.text, provider: result.provider });
   } catch (error) {
     res.status(502).json({ success: false, error: error.message });
   }

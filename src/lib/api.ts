@@ -289,13 +289,19 @@ function saveLocalJobs(jobs: GigJob[]) {
   }
 }
 
+import { getCurrentSessionSync } from "./auth";
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3500);
+  const session = getCurrentSessionSync();
+  const authHeaders: Record<string, string> = session?.accessToken
+    ? { Authorization: `Bearer ${session.accessToken}` }
+    : {};
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       ...init,
-      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      headers: { "Content-Type": "application/json", ...authHeaders, ...(init?.headers ?? {}) },
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -309,6 +315,7 @@ export async function checkBackendHealth(): Promise<{
   online: boolean;
   groqConfigured: boolean;
   supabaseConfigured: boolean;
+  twilioConfigured: boolean;
   storage: string;
 }> {
   try {
@@ -316,14 +323,16 @@ export async function checkBackendHealth(): Promise<{
       ok: boolean;
       groqConfigured: boolean;
       supabaseConfigured: boolean;
+      twilioConfigured?: boolean;
       storage: string;
     }>("/api/health");
-    return { online: data.ok, ...data };
+    return { online: data.ok, twilioConfigured: Boolean(data.twilioConfigured), ...data };
   } catch {
     return {
       online: false,
       groqConfigured: false,
       supabaseConfigured: false,
+      twilioConfigured: false,
       storage: "browser-local-demo",
     };
   }
