@@ -81,7 +81,7 @@ export async function askAssistant(
   }
   return {
     provider: "local-demo",
-    reply: `I analyzed "${message}". Start the Express backend (npm run server) with your GROQ_API_KEY for live Llama 3.3 answers — meanwhile, you can log jobs, run OCR scans, check fairness, generate complaints, and test safety alerts right here!`,
+    reply: `I analyzed "${message}". Start the Express backend (npm run server) with your GROQ_API_KEY for live AI responses — meanwhile, you can log jobs, run OCR scans, check fairness, generate complaints, and test safety alerts right here!`,
   };
 }
 

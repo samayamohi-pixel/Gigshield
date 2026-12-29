@@ -8,7 +8,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROMPTS_DIR = path.join(__dirname, 'prompts');
 
 const URL = 'https://api.groq.com/openai/v1/chat/completions';
-const MODEL = 'llama-3.3-70b-versatile';
+const MODELS_URL = 'https://api.groq.com/openai/v1/models';
+const DEFAULT_MODEL = 'openai/gpt-oss-120b';
+let cachedModel = process.env.GROQ_MODEL || DEFAULT_MODEL;
 
 const LANGUAGE_LABELS = {
   en: 'English',
@@ -52,24 +54,78 @@ function withLanguage(prompt, language = 'en') {
   return `${prompt}\n\nIMPORTANT: Respond in ${label}. Keep numbers and ₹ currency symbols clear.`;
 }
 
+async function resolveFallbackModel(apiKey) {
+  const res = await fetch(MODELS_URL, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const ids = (data?.data || []).map((m) => m.id).filter(Boolean);
+  const preferred = [
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'qwen/qwen3-32b',
+    'llama-4-scout-17b-16e-instruct',
+  ];
+  for (const candidate of preferred) {
+    if (ids.includes(candidate)) return candidate;
+  }
+  return (
+    ids.find(
+      (id) =>
+        !/whisper|tts|guard|embed|rerank|orpheus|playai/i.test(id)
+    ) || null
+  );
+}
+
 async function callGroqMessages(messages) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!isGroqConfigured()) {
     throw new Error('GROQ_API_KEY is not configured');
   }
 
-  const response = await fetch(URL, {
+  let modelToUse = process.env.GROQ_MODEL || cachedModel || DEFAULT_MODEL;
+
+  let response = await fetch(URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: MODEL,
+      model: modelToUse,
       messages,
       temperature: 0.4,
     }),
   });
+
+  if (response.status === 404) {
+    const errText = await response.text().catch(() => '');
+    if (errText.includes('model_not_found') || errText.includes('does not exist')) {
+      const discovered = await resolveFallbackModel(apiKey).catch(() => null);
+      if (discovered && discovered !== modelToUse) {
+        console.warn(`Groq model ${modelToUse} unavailable; switching to ${discovered}`);
+        cachedModel = discovered;
+        modelToUse = discovered;
+        response = await fetch(URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model: modelToUse,
+            messages,
+            temperature: 0.4,
+          }),
+        });
+      } else {
+        throw new Error(`Groq API error (404): ${errText.slice(0, 200)}`);
+      }
+    } else {
+      throw new Error(`Groq API error (404): ${errText.slice(0, 200)}`);
+    }
+  }
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');

@@ -19,7 +19,7 @@ Build an AI-powered companion for gig workers that goes beyond simple earnings t
   - Distance-based (`Cab`, `Food Delivery`, `Parcel Delivery`): `Base Fare (₹40) + (Distance × Rate/km)`
   - Time-based (`House Help`, `Electrician`, `Plumber`, `Freelancer`): `Hours Worked × Hourly Rate`
   - Flags jobs >10% below expected rate as `Possible Underpayment`.
-- **AI Companion Chatbot** (Groq Cloud API, `llama-3.3-70b-versatile`) answering fairness, worker rights, complaint, savings, and safety questions with per-session memory and worker context.
+- **AI Companion Chatbot** (Groq Cloud API, `openai/gpt-oss-120b` with auto-fallback model discovery) answering fairness, worker rights, complaint, savings, and safety questions with per-session memory and worker context.
 - **Dashboard** summarizing weekly earnings, flagged underpayments, hours worked, multi-platform breakdown, and savings progress.
 - **Multi-platform earnings aggregator** across Swiggy, Zomato, Uber, Ola, Rapido, Blinkit, Urban Company, and more.
 - **AI-generated weekly insight summary** highlighting earning patterns, shortfalls, and night-shift underpayments.
@@ -37,7 +37,7 @@ Build an AI-powered companion for gig workers that goes beyond simple earnings t
 ## Tech Stack
 - **Frontend**: React 19, TanStack Start / Router, Vite, Tailwind CSS v4, Recharts, Tesseract.js, Web Speech API
 - **Backend**: Node.js, Express.js (`backend/server.js`)
-- **AI**: Groq Cloud API (`llama-3.3-70b-versatile`) with graceful offline fallback
+- **AI**: Groq Cloud API (`openai/gpt-oss-120b` with auto-fallback discovery) with graceful offline fallback
 - **Database**: Supabase (PostgreSQL with RLS policies in `database/schema.sql`), automatic in-memory/local demo fallback when env vars are unset
 
 ## How to Run Locally

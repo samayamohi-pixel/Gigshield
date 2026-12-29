@@ -151,7 +151,7 @@ function AssistantPage() {
           ))}
           {provider ? (
             <Badge variant="secondary" className="ml-auto rounded-full text-[11px]">
-              {provider === "groq" ? "Groq Llama 3.3 70B" : "Offline demo fallback"}
+              {provider === "groq" ? "Groq AI (live)" : "Offline demo fallback"}
             </Badge>
           ) : null}
         </div>
