@@ -19,9 +19,16 @@ import {
   type WorkerProfile,
 } from "./mock-data";
 
+export { BASE_FARE, DISTANCE_RATES, HOURLY_RATES, SEED_BENCHMARKS } from "./mock-data";
+
+const envApiBase = (import.meta.env["VITE_API_URL"] as string | undefined)?.replace(/\/$/, "");
 const API_BASE =
-  (import.meta.env["VITE_API_URL"] as string | undefined)?.replace(/\/$/, "") ||
-  "http://localhost:3000";
+  envApiBase !== undefined && envApiBase !== ""
+    ? envApiBase
+    : typeof window !== "undefined" &&
+        (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+      ? "http://localhost:3000"
+      : "";
 
 const STORAGE_JOBS_KEY = "gigshield_jobs_v1";
 const STORAGE_SAVINGS_KEY = "gigshield_savings_v1";
