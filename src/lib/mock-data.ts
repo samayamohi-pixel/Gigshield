@@ -66,8 +66,11 @@ export type CommunityBenchmark = {
   gig_type: string;
   unit: "per_km" | "per_hour";
   seed_rate: number;
+  logged_average_rate?: number | null;
   average_rate: number;
   sample_count: number;
+  community_sample_count?: number;
+  source?: "seeded_only" | "seeded_plus_local";
 };
 
 export type SavingsGoal = {

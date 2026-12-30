@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { fetchJobs, removeJob, updateExistingJob } from "@/lib/api";
+import { evaluateFairnessLocal, fetchJobs, removeJob, updateExistingJob } from "@/lib/api";
 import {
   formatINR,
   platforms,
@@ -143,6 +143,7 @@ function HistoryPage() {
             <div className="divide-y divide-border">
               {filtered.map((job) => {
                 const isUnderpaid = job.status === "Possible Underpayment";
+                const fairnessDetail = evaluateFairnessLocal(job);
                 return (
                   <div
                     key={job.id}
@@ -171,8 +172,11 @@ function HistoryPage() {
                         {job.distance > 0 ? `${job.distance} km · ` : ""}
                         {job.hours_worked} hrs
                         {job.safety_score !== undefined
-                          ? ` · Safety ${job.safety_score}/100`
+                          ? ` · Safety heuristic ${job.safety_score}/100`
                           : ""}
+                      </p>
+                      <p className="text-[11px] text-primary/80">
+                        Fair rate: {fairnessDetail.formulaLabel}
                       </p>
                       {job.notes ? (
                         <p className="text-xs italic text-muted-foreground">“{job.notes}”</p>
@@ -235,7 +239,7 @@ function HistoryPage() {
 
         <SectionCard
           title={t("history.benchmarkTitle")}
-          description="Crowdsourced baseline rates blended from seed data and logged jobs"
+          description="No external community feed connected yet — compares seeded demo baselines with your own logged jobs."
           action={<Users className="size-5 text-primary" />}
         >
           <div className="overflow-x-auto">
@@ -243,9 +247,9 @@ function HistoryPage() {
               <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                 <tr>
                   <th className="py-2 pr-4">Gig Type</th>
-                  <th className="py-2 pr-4">Seed Rate</th>
-                  <th className="py-2 pr-4">Community Avg</th>
-                  <th className="py-2">Logged Samples</th>
+                  <th className="py-2 pr-4">Seeded Baseline</th>
+                  <th className="py-2 pr-4">Your Logged Avg</th>
+                  <th className="py-2">Your Samples</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -256,7 +260,9 @@ function HistoryPage() {
                       ₹{b.seed_rate}/{b.unit === "per_km" ? "km" : "hr"}
                     </td>
                     <td className="py-2.5 pr-4 font-semibold text-primary">
-                      ₹{b.average_rate}/{b.unit === "per_km" ? "km" : "hr"}
+                      {b.logged_average_rate != null
+                        ? `₹${b.logged_average_rate}/${b.unit === "per_km" ? "km" : "hr"}`
+                        : "— (no samples)"}
                     </td>
                     <td className="py-2.5 text-muted-foreground">{b.sample_count}</td>
                   </tr>

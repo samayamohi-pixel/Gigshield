@@ -83,9 +83,27 @@ function AddWorkPage() {
     return evaluateSafetyLocal(location, timeOfDay);
   }, [location, timeOfDay]);
 
+  const [ocrError, setOcrError] = useState<string>("");
+  const [ocrSummary, setOcrSummary] = useState<string>("");
+
   const handleScreenshot = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setOcrError("");
+    setOcrSummary("");
+
+    const allowed = ["image/png", "image/jpeg", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      setOcrError("Unsupported file type. Please upload a PNG, JPG, or WebP screenshot.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setOcrError("File is larger than 10 MB. Please upload a smaller screenshot.");
+      e.target.value = "";
+      return;
+    }
+
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(file));
     setScanning(true);
@@ -94,14 +112,36 @@ function AddWorkPage() {
     try {
       const parsed = await scanEarningsScreenshot(file, setScanProgress);
       setOcrText(parsed.rawText.trim());
-      if (parsed.platform) setPlatform(parsed.platform);
-      if (parsed.gig_type) setGigType(parsed.gig_type);
-      if (parsed.payment !== undefined) setAmount(String(parsed.payment));
-      if (parsed.distance !== undefined) setDistance(String(parsed.distance));
-      if (parsed.hours_worked !== undefined) setHours(String(parsed.hours_worked));
-      toast.success("Screenshot scanned — verify the auto-filled values below.");
+      const found: string[] = [];
+      if (parsed.platform) {
+        setPlatform(parsed.platform);
+        found.push(`Platform (${parsed.platform})`);
+      }
+      if (parsed.gig_type) {
+        setGigType(parsed.gig_type);
+        found.push(`Gig type (${parsed.gig_type})`);
+      }
+      if (parsed.payment !== undefined) {
+        setAmount(String(parsed.payment));
+        found.push(`Fare (₹${parsed.payment})`);
+      }
+      if (parsed.distance !== undefined) {
+        setDistance(String(parsed.distance));
+        found.push(`Distance (${parsed.distance} km)`);
+      }
+      if (parsed.hours_worked !== undefined) {
+        setHours(String(parsed.hours_worked));
+        found.push(`Hours (${parsed.hours_worked})`);
+      }
+      if (found.length === 0) {
+        setOcrError("No fare, distance, or platform values detected. Please review and enter them manually below.");
+      } else {
+        setOcrSummary(`Auto-filled: ${found.join(", ")}. Please review before saving.`);
+        toast.success("Screenshot scanned — verify the auto-filled values below.");
+      }
     } catch {
-      toast.error("Could not read screenshot. Try a clearer image or enter details manually.");
+      setOcrError("Could not process screenshot with OCR in this browser. Please enter details manually.");
+      toast.error("Could not read screenshot. Enter details manually.");
     } finally {
       setScanning(false);
       e.target.value = "";
@@ -110,6 +150,21 @@ function AddWorkPage() {
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const payVal = Number(amount);
+    const distVal = Number(distance);
+    const hrsVal = Number(hours);
+    if (isNaN(payVal) || payVal < 0) {
+      toast.error("Please enter a valid payout amount (₹0 or more).");
+      return;
+    }
+    if (isNaN(hrsVal) || hrsVal <= 0 || hrsVal > 24) {
+      toast.error("Please enter hours worked between 0.5 and 24.");
+      return;
+    }
+    if (isDistanceBasedGig(gigType) && (isNaN(distVal) || distVal <= 0)) {
+      toast.error("Distance-based gigs require distance greater than 0 km.");
+      return;
+    }
     setSaving(true);
     try {
       const result = await addJob({
@@ -180,6 +235,16 @@ function AddWorkPage() {
               Runs privately in your browser (Tesseract OCR)
             </div>
           </div>
+          {ocrError ? (
+            <p className="mt-3 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium text-warning">
+              {ocrError}
+            </p>
+          ) : null}
+          {ocrSummary ? (
+            <p className="mt-3 rounded-xl border border-success/30 bg-success-soft px-3.5 py-2.5 text-xs font-medium text-success">
+              {ocrSummary}
+            </p>
+          ) : null}
           {previewUrl ? (
             <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-border bg-secondary p-3 sm:flex-row sm:items-start">
               <img
@@ -250,9 +315,7 @@ function AddWorkPage() {
                   </Badge>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {isDistanceBasedGig(gigType)
-                    ? `Formula: ₹40 base + per-km rate for ${distance || 0} km`
-                    : `Formula: hourly rate × ${hours || 0} hr(s)`}
+                  {fairnessPreview.formulaLabel}
                 </p>
                 <p className="mt-1 text-sm font-semibold">
                   Expected: {formatINR(fairnessPreview.expectedPayment)} · Entered:{" "}
@@ -266,7 +329,7 @@ function AddWorkPage() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-sm font-semibold">
                     <ShieldCheck className="size-4 text-primary" />
-                    Route Safety Score
+                    Route Safety Heuristic
                   </span>
                   <Badge
                     variant={

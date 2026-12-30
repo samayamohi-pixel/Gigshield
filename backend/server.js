@@ -623,11 +623,17 @@ app.post('/api/fatigue', async (req, res) => {
 
 app.post('/api/savings/advice', async (req, res) => {
   try {
-    const { goal, current, weeklyAvgEarning, language = 'en' } = req.body || {};
+    const { goal, current, weeklyAvgEarning, weeklyContribution, language = 'en' } = req.body || {};
     if (goal === undefined || current === undefined) {
       return res.status(400).json({ success: false, error: 'Required inputs missing' });
     }
-    const result = await savingsAdvice(goal, current, weeklyAvgEarning, language);
+    const result = await savingsAdvice(
+      goal,
+      current,
+      weeklyAvgEarning,
+      language,
+      weeklyContribution
+    );
     res.json({ success: true, advice: result.text, provider: result.provider });
   } catch (error) {
     res.status(502).json({ success: false, error: error.message });

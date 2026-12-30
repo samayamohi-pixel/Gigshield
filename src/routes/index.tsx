@@ -45,6 +45,8 @@ function DashboardPage() {
   const { t, language } = useLanguage();
   const [jobs, setJobs] = useState<GigJob[]>([]);
   const [stats, setStats] = useState<WeeklyStats>({
+    periodLabel: "Last 7 days",
+    previousPeriodLabel: "Previous 7 days",
     totalEarnings: 0,
     currentWeekEarnings: 0,
     previousWeekEarnings: 0,
@@ -57,6 +59,16 @@ function DashboardPage() {
     avgHourlyRate: 0,
     platformBreakdown: {},
     weeklyEarnings: [],
+    allTime: {
+      totalEarnings: 0,
+      totalHoursWorked: 0,
+      totalJobs: 0,
+      underpaidJobs: 0,
+      totalShortfall: 0,
+      nightUnderpaid: 0,
+      avgHourlyRate: 0,
+      platformBreakdown: {},
+    },
   });
   const [savingsGoal, setSavingsGoal] = useState<SavingsGoal>(defaultSavings);
   const [fatigue, setFatigue] = useState<DailyFatigueResult | null>(null);
@@ -125,7 +137,7 @@ function DashboardPage() {
             </Link>
           </Button>
           <Badge variant="secondary" className="ml-auto rounded-full px-3 py-1 text-xs">
-            {source === "backend" ? "Live API connected" : "Interactive local mode"}
+            {stats.periodLabel} · {source === "backend" ? "API connected" : "Local demo mode"}
           </Badge>
         </div>
 
@@ -234,7 +246,7 @@ function DashboardPage() {
 
           <SectionCard
             title="Earnings by Platform"
-            description="Multi-platform aggregator"
+            description={`${stats.periodLabel} · Total ${formatINR(stats.totalEarnings)}`}
           >
             <div className="space-y-4">
               {platformEntries.length === 0 ? (

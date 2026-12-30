@@ -209,19 +209,30 @@ export async function handleServerApiRequest(request: Request): Promise<Response
 
     if (path === "/api/savings/advice" && request.method === "POST") {
       const body = await readBody(request);
-      const goal = body["goal"];
-      const current = body["current"];
-      const weeklyAvgEarning = body["weeklyAvgEarning"];
+      const goal = Number(body["goal"]);
+      const current = Number(body["current"]);
+      const weeklyAvgEarning = Number(body["weeklyAvgEarning"] ?? 0);
+      const weeklyContribution = Number(body["weeklyContribution"] ?? Math.max(250, Math.round(weeklyAvgEarning * 0.15)));
+      const remaining = Math.max(0, goal - current);
+      const estimatedWeeks = Number(
+        body["estimatedWeeks"] ?? (remaining > 0 && weeklyContribution > 0 ? Math.ceil(remaining / weeklyContribution) : 0),
+      );
       const language = String(body["language"] ?? "en");
-      if (goal === undefined || current === undefined) {
+      if (isNaN(goal) || isNaN(current)) {
         return json({ success: false, error: "Required inputs missing" }, 400);
       }
       if (!isGroqReady()) return json({ success: false, error: "GROQ_API_KEY missing" }, 503);
       const advice = await callGroq([
-        { role: "system", content: withLang(PROMPTS.savings, language) },
+        {
+          role: "system",
+          content: withLang(
+            `${PROMPTS.savings} Use the EXACT weekly contribution (₹${weeklyContribution}) and EXACT estimated weeks (${estimatedWeeks}) supplied — do not recalculate them.`,
+            language,
+          ),
+        },
         {
           role: "user",
-          content: `Goal: ₹${String(goal)}\nCurrent savings: ₹${String(current)}\nWeekly avg earning: ₹${String(weeklyAvgEarning ?? "")}`,
+          content: `Goal: ₹${goal}\nCurrent savings: ₹${current}\nRemaining: ₹${remaining}\nLast 7 days earnings: ₹${weeklyAvgEarning}\nWeekly contribution: ₹${weeklyContribution}\nEstimated weeks: ${estimatedWeeks}`,
         },
       ]);
       return json({ success: true, advice, provider: "groq" });

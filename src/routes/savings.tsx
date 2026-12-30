@@ -6,11 +6,18 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
 import { SectionCard } from "@/components/common/SectionCard";
 import { StatCard } from "@/components/common/StatCard";
+import { RichText } from "@/components/common/RichText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { computeStatsLocal, fetchJobs, fetchSavings, saveSavings } from "@/lib/api";
+import {
+  calculateSavingsPlanLocal,
+  computeStatsLocal,
+  fetchJobs,
+  fetchSavings,
+  saveSavings,
+} from "@/lib/api";
 import { getSavingsAdvice } from "@/lib/ai";
 import { formatINR, savings as defaultSavings, type SavingsGoal } from "@/lib/mock-data";
 import { useLanguage } from "@/lib/i18n";
@@ -25,38 +32,49 @@ export const Route = createFileRoute("/savings")({
 function SavingsPage() {
   const { t, language } = useLanguage();
   const [goal, setGoal] = useState<SavingsGoal>(defaultSavings);
-  const [weeklyAvg, setWeeklyAvg] = useState<number>(3500);
+  const [weeklyEarnings, setWeeklyEarnings] = useState<number>(0);
+  const [periodLabel, setPeriodLabel] = useState<string>("Last 7 days");
   const [advice, setAdvice] = useState<string>("Loading personalized savings advice...");
   const [saving, setSaving] = useState(false);
 
-  const refreshAdvice = async (targetGoal: SavingsGoal, avg: number) => {
-    const text = await getSavingsAdvice(targetGoal.goal_amount, targetGoal.current_saved, avg, language);
+  const refreshAdvice = async (targetGoal: SavingsGoal, weekly: number) => {
+    const plan = calculateSavingsPlanLocal(targetGoal, weekly);
+    const text = await getSavingsAdvice(
+      plan.goalAmount,
+      plan.currentSaved,
+      weekly,
+      plan.weeklyContribution,
+      plan.estimatedWeeksToGoal,
+      language,
+    );
     setAdvice(text);
   };
 
   useEffect(() => {
     Promise.all([fetchSavings(), fetchJobs()]).then(([s, { jobs }]) => {
       const stats = computeStatsLocal(jobs);
-      const avg = stats.totalEarnings || 3500;
+      // Use strictly last-7-days earnings so tracker & AI coach agree!
+      const weekly = stats.currentWeekEarnings;
       setGoal(s);
-      setWeeklyAvg(avg);
-      refreshAdvice(s, avg);
+      setWeeklyEarnings(weekly);
+      setPeriodLabel(stats.periodLabel);
+      refreshAdvice(s, weekly);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language]);
 
-  const pct =
-    goal.goal_amount > 0 ? Math.min(100, Math.round((goal.current_saved / goal.goal_amount) * 100)) : 0;
-  const remaining = Math.max(0, goal.goal_amount - goal.current_saved);
-  const suggestedWeeklySave = Math.max(250, Math.round(weeklyAvg * 0.15));
-  const estWeeks = remaining > 0 ? Math.ceil(remaining / suggestedWeeklySave) : 0;
+  const plan = calculateSavingsPlanLocal(goal, weeklyEarnings);
 
   const persistGoal = async (next: SavingsGoal) => {
+    if (next.goal_amount < 0 || next.current_saved < 0) {
+      toast.error("Amounts cannot be negative.");
+      return;
+    }
     setSaving(true);
     try {
       const saved = await saveSavings(next);
       setGoal(saved);
-      await refreshAdvice(saved, weeklyAvg);
+      await refreshAdvice(saved, weeklyEarnings);
       toast.success("Savings goal updated!");
     } finally {
       setSaving(false);
@@ -68,35 +86,36 @@ function SavingsPage() {
   };
 
   return (
-    <AppShell
-      title={t("savings.title")}
-      subtitle={t("savings.subtitle")}
-    >
+    <AppShell title={t("savings.title")} subtitle={t("savings.subtitle")}>
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard
             label={t("savings.savedSoFar")}
-            value={formatINR(goal.current_saved)}
-            hint={`${pct}% of ${formatINR(goal.goal_amount)}`}
+            value={formatINR(plan.currentSaved)}
+            hint={`${plan.progressPercent}% of ${formatINR(plan.goalAmount)}`}
             icon={PiggyBank}
             tone="primary"
           />
           <StatCard
             label={t("savings.remaining")}
-            value={formatINR(remaining)}
+            value={formatINR(plan.remaining)}
             hint={goal.goal_name}
             icon={TrendingUp}
           />
           <StatCard
             label={t("savings.timeline")}
-            value={estWeeks === 0 ? "Reached!" : `${estWeeks} week${estWeeks > 1 ? "s" : ""}`}
-            hint={`At ~${formatINR(suggestedWeeklySave)}/week`}
-            tone={estWeeks === 0 ? "success" : "default"}
+            value={
+              plan.estimatedWeeksToGoal === 0
+                ? "Reached!"
+                : `${plan.estimatedWeeksToGoal} week${plan.estimatedWeeksToGoal > 1 ? "s" : ""}`
+            }
+            hint={`Saving ${formatINR(plan.weeklyContribution)}/week (15% of ${formatINR(weeklyEarnings)} earned ${periodLabel})`}
+            tone={plan.estimatedWeeksToGoal === 0 ? "success" : "default"}
           />
         </div>
 
         <SectionCard title={goal.goal_name} description="Progress toward your target">
-          <Progress value={pct} className="h-4" />
+          <Progress value={plan.progressPercent} className="h-4" />
           <div className="mt-4 flex flex-wrap gap-2">
             {[100, 500, 1000].map((amt) => (
               <Button
@@ -115,13 +134,16 @@ function SavingsPage() {
 
         <SectionCard
           title={t("savings.coach")}
+          description={`Synchronized with tracker: ${formatINR(plan.weeklyContribution)}/week · ${plan.estimatedWeeksToGoal} week(s)`}
           className="border-primary/20 bg-primary-soft/60"
         >
           <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+            <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
               <Sparkles className="size-5" />
             </span>
-            <p className="text-sm leading-relaxed">{advice}</p>
+            <div className="min-w-0 flex-1">
+              <RichText text={advice} />
+            </div>
           </div>
         </SectionCard>
 
@@ -137,6 +159,7 @@ function SavingsPage() {
               <Label htmlFor="goalName">Goal Name</Label>
               <Input
                 id="goalName"
+                required
                 value={goal.goal_name}
                 onChange={(e) => setGoal({ ...goal, goal_name: e.target.value })}
                 className="h-11 rounded-xl"
@@ -148,6 +171,7 @@ function SavingsPage() {
                 id="goalAmt"
                 type="number"
                 min="0"
+                required
                 value={goal.goal_amount}
                 onChange={(e) => setGoal({ ...goal, goal_amount: Number(e.target.value) || 0 })}
                 className="h-11 rounded-xl"
@@ -159,6 +183,7 @@ function SavingsPage() {
                 id="savedAmt"
                 type="number"
                 min="0"
+                required
                 value={goal.current_saved}
                 onChange={(e) => setGoal({ ...goal, current_saved: Number(e.target.value) || 0 })}
                 className="h-11 rounded-xl"

@@ -25,6 +25,8 @@ function WeeklySummaryPage() {
   const [jobs, setJobs] = useState<GigJob[]>([]);
   const [benchmarks, setBenchmarks] = useState<CommunityBenchmark[]>([]);
   const [stats, setStats] = useState<WeeklyStats>({
+    periodLabel: "Last 7 days",
+    previousPeriodLabel: "Previous 7 days",
     totalEarnings: 0,
     currentWeekEarnings: 0,
     previousWeekEarnings: 0,
@@ -37,7 +39,18 @@ function WeeklySummaryPage() {
     avgHourlyRate: 0,
     platformBreakdown: {},
     weeklyEarnings: [],
+    allTime: {
+      totalEarnings: 0,
+      totalHoursWorked: 0,
+      totalJobs: 0,
+      underpaidJobs: 0,
+      totalShortfall: 0,
+      nightUnderpaid: 0,
+      avgHourlyRate: 0,
+      platformBreakdown: {},
+    },
   });
+  const [range, setRange] = useState<"weekly" | "all">("weekly");
   const [insight, setInsight] = useState("Generating summary...");
   const [loading, setLoading] = useState(false);
 
@@ -62,8 +75,11 @@ function WeeklySummaryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language]);
 
+  const activeBucket = range === "weekly" ? stats : stats.allTime;
   const underpaymentRate =
-    stats.totalJobs > 0 ? Math.round((stats.underpaidJobs / stats.totalJobs) * 100) : 0;
+    activeBucket.totalJobs > 0
+      ? Math.round((activeBucket.underpaidJobs / activeBucket.totalJobs) * 100)
+      : 0;
 
   return (
     <AppShell
@@ -71,29 +87,48 @@ function WeeklySummaryPage() {
       subtitle={t("weekly.subtitle")}
     >
       <div className="space-y-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant={range === "weekly" ? "default" : "outline"}
+            onClick={() => setRange("weekly")}
+            className="rounded-full"
+          >
+            Last 7 days ({stats.periodLabel})
+          </Button>
+          <Button
+            size="sm"
+            variant={range === "all" ? "default" : "outline"}
+            onClick={() => setRange("all")}
+            className="rounded-full"
+          >
+            All time ({stats.allTime.totalJobs} jobs)
+          </Button>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            label="Last 7 Days"
-            value={formatINR(stats.currentWeekEarnings || stats.totalEarnings)}
+            label={range === "weekly" ? "Last 7 Days" : "All-Time Earnings"}
+            value={formatINR(activeBucket.totalEarnings)}
             hint={
-              stats.weekOverWeekPct !== null
-                ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs prior week (${formatINR(stats.previousWeekEarnings)})`
-                : `All-time: ${formatINR(stats.totalEarnings)}`
+              range === "weekly" && stats.weekOverWeekPct !== null
+                ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs ${stats.previousPeriodLabel} (${formatINR(stats.previousWeekEarnings)})`
+                : `All-time total: ${formatINR(stats.allTime.totalEarnings)}`
             }
-            tone={stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0 ? "warning" : "primary"}
+            tone={range === "weekly" && stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0 ? "warning" : "primary"}
           />
-          <StatCard label="Avg Hourly Rate" value={`${formatINR(stats.avgHourlyRate)}/hr`} />
+          <StatCard label="Avg Hourly Rate" value={`${formatINR(activeBucket.avgHourlyRate)}/hr`} />
           <StatCard
             label="Underpayment Rate"
             value={`${underpaymentRate}%`}
-            hint={`${stats.underpaidJobs} of ${stats.totalJobs} jobs`}
+            hint={`${activeBucket.underpaidJobs} of ${activeBucket.totalJobs} jobs`}
             tone={underpaymentRate > 0 ? "warning" : "success"}
           />
           <StatCard
             label="Estimated Shortfall"
-            value={formatINR(stats.totalShortfall)}
-            hint={`${stats.nightUnderpaid} on night shifts`}
-            tone={stats.totalShortfall > 0 ? "warning" : "default"}
+            value={formatINR(activeBucket.totalShortfall)}
+            hint={`${activeBucket.nightUnderpaid} on night shifts`}
+            tone={activeBucket.totalShortfall > 0 ? "warning" : "default"}
           />
         </div>
 
@@ -126,15 +161,18 @@ function WeeklySummaryPage() {
           <EarningsChart data={stats.weeklyEarnings} height={260} />
         </SectionCard>
 
-        <SectionCard title="Crowdsourced Benchmark Comparison">
+        <SectionCard
+          title="Reference Fairness Benchmarks (Demo Data)"
+          description="No external community feed connected yet — compares seeded demo baselines with your own logged jobs."
+        >
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                 <tr>
                   <th className="py-2 pr-4">Gig Type</th>
-                  <th className="py-2 pr-4">Baseline</th>
-                  <th className="py-2 pr-4">Community Avg</th>
-                  <th className="py-2">Samples</th>
+                  <th className="py-2 pr-4">Seeded Baseline</th>
+                  <th className="py-2 pr-4">Your Logged Avg</th>
+                  <th className="py-2">Your Samples</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -145,7 +183,9 @@ function WeeklySummaryPage() {
                       ₹{b.seed_rate}/{b.unit === "per_km" ? "km" : "hr"}
                     </td>
                     <td className="py-2.5 pr-4 font-semibold text-primary">
-                      ₹{b.average_rate}/{b.unit === "per_km" ? "km" : "hr"}
+                      {b.logged_average_rate != null
+                        ? `₹${b.logged_average_rate}/${b.unit === "per_km" ? "km" : "hr"}`
+                        : "— (no samples)"}
                     </td>
                     <td className="py-2.5 text-muted-foreground">{b.sample_count}</td>
                   </tr>

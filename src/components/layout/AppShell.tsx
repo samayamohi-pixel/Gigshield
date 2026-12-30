@@ -107,9 +107,11 @@ export function AppShell({
         </nav>
         <div className="space-y-2 border-t border-border px-5 py-4">
           <div>
-            <p className="text-sm font-semibold">{session?.name || profile.full_name}</p>
+            <p className="text-sm font-semibold">
+              {session ? session.name || session.email : `${profile.full_name} (Demo)`}
+            </p>
             <p className="truncate text-xs text-muted-foreground">
-              {session?.email || profile.email || profile.phone}
+              {session ? session.email : "Sample worker · browser demo mode"}
             </p>
           </div>
           {session ? (
@@ -220,6 +222,16 @@ export function AppShell({
           transition={{ duration: 0.22, ease: "easeOut" }}
           className="mx-auto max-w-5xl px-4 pt-5 pb-28 sm:px-8 sm:pt-6 lg:pb-12"
         >
+          {!session || session.provider === "local-demo" ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-warning/30 bg-warning-soft/70 px-4 py-2 text-xs text-foreground">
+              <span>
+                <strong>Demo mode:</strong> Showing sample worker data stored locally in this browser. Not a live account.
+              </span>
+              <Link to="/login" className="font-semibold text-primary hover:underline">
+                Sign in
+              </Link>
+            </div>
+          ) : null}
           {children}
         </motion.main>
       </div>
@@ -228,9 +240,8 @@ export function AppShell({
       {pathname !== "/unsafe-report" ? (
         <Link
           to="/unsafe-report"
-          search={{ autotrigger: "1" }}
-          aria-label="SOS — I Feel Unsafe"
-          className="fixed right-4 bottom-24 z-40 flex items-center gap-2 rounded-full bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground shadow-lg transition-transform hover:scale-105 active:scale-95 lg:right-6 lg:bottom-6"
+          aria-label="I Feel Unsafe — Prepare Safety Alert"
+          className="fixed right-4 bottom-24 z-40 flex items-center gap-2 rounded-full bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground shadow-lg transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-destructive lg:right-6 lg:bottom-6"
         >
           <ShieldAlert className="size-4" />
           <span>SOS</span>

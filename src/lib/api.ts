@@ -39,7 +39,42 @@ export type FairnessResult = {
   expectedPayment: number;
   difference: number;
   percentBelow: number;
+  basis: "distance" | "hourly" | "unknown";
+  rate: number;
+  unit: string;
+  formulaLabel: string;
   status: "Fair" | "Possible Underpayment";
+};
+
+export type SavingsPlanResult = {
+  goalAmount: number;
+  currentSaved: number;
+  remaining: number;
+  progressPercent: number;
+  weeklyContribution: number;
+  estimatedWeeksToGoal: number;
+  estimatedDaysToGoal: number;
+};
+
+export type PeriodBucket = {
+  totalEarnings: number;
+  totalHoursWorked: number;
+  totalJobs: number;
+  underpaidJobs: number;
+  totalShortfall: number;
+  nightUnderpaid: number;
+  avgHourlyRate: number;
+  platformBreakdown: Record<string, number>;
+};
+
+export type WeeklyStats = PeriodBucket & {
+  periodLabel: string;
+  previousPeriodLabel: string;
+  currentWeekEarnings: number;
+  previousWeekEarnings: number;
+  weekOverWeekPct: number | null;
+  weeklyEarnings: { day: string; amount: number }[];
+  allTime: PeriodBucket;
 };
 
 export type SafetyResult = {
@@ -65,23 +100,39 @@ export type DailyFatigueResult = {
   message: string | null;
 };
 
-export type WeeklyStats = {
-  totalEarnings: number;
-  currentWeekEarnings: number;
-  previousWeekEarnings: number;
-  weekOverWeekPct: number | null;
-  totalHoursWorked: number;
-  totalJobs: number;
-  underpaidJobs: number;
-  totalShortfall: number;
-  nightUnderpaid: number;
-  avgHourlyRate: number;
-  platformBreakdown: Record<string, number>;
-  weeklyEarnings: { day: string; amount: number }[];
-};
-
 export function isDistanceBasedGig(gigType: string) {
   return gigType in DISTANCE_RATES;
+}
+
+export function calculateSavingsPlanLocal(
+  goal: { goal_amount: number; current_saved: number },
+  weeklyEarnings: number,
+  customWeeklyContribution = 0,
+): SavingsPlanResult {
+  const goalAmount = Math.max(0, Number(goal.goal_amount) || 0);
+  const currentSaved = Math.max(0, Number(goal.current_saved) || 0);
+  const remaining = Math.round(Math.max(goalAmount - currentSaved, 0));
+  const progressPercent =
+    goalAmount === 0 ? 0 : Math.min(100, Math.round((currentSaved / goalAmount) * 1000) / 10);
+  const weeklyContribution =
+    customWeeklyContribution > 0
+      ? Math.round(customWeeklyContribution)
+      : Math.max(250, Math.round((Number(weeklyEarnings) || 0) * 0.15));
+  const estimatedWeeksToGoal =
+    remaining > 0 && weeklyContribution > 0 ? Math.ceil(remaining / weeklyContribution) : 0;
+  const estimatedDaysToGoal =
+    remaining > 0 && weeklyContribution > 0
+      ? Math.ceil(remaining / (weeklyContribution / 7))
+      : 0;
+  return {
+    goalAmount,
+    currentSaved,
+    remaining,
+    progressPercent,
+    weeklyContribution,
+    estimatedWeeksToGoal,
+    estimatedDaysToGoal,
+  };
 }
 
 export function evaluateFairnessLocal(job: {
@@ -91,16 +142,35 @@ export function evaluateFairnessLocal(job: {
   payment: number;
 }): FairnessResult {
   let expectedPayment = 0;
+  let basis: FairnessResult["basis"] = "unknown";
+  let rate = 0;
+  let unit = "";
+  let formulaLabel = "Unsupported gig type";
+
   if (job.gig_type in DISTANCE_RATES) {
-    const rate = DISTANCE_RATES[job.gig_type] ?? 7;
-    expectedPayment = job.distance > 0 ? Math.round(BASE_FARE + job.distance * rate) : 0;
+    basis = "distance";
+    unit = "km";
+    rate = DISTANCE_RATES[job.gig_type] ?? 7;
+    if (job.distance > 0) {
+      expectedPayment = Math.round(BASE_FARE + job.distance * rate);
+      formulaLabel = `₹${BASE_FARE} base + (${job.distance} km × ₹${rate}/km) = ₹${expectedPayment}`;
+    } else {
+      formulaLabel = "Enter distance (>0 km) to calculate fair rate";
+    }
   } else if (job.gig_type in HOURLY_RATES) {
-    const rate = HOURLY_RATES[job.gig_type] ?? 250;
-    expectedPayment = job.hours_worked > 0 ? Math.round(job.hours_worked * rate) : 0;
+    basis = "hourly";
+    unit = "hr";
+    rate = HOURLY_RATES[job.gig_type] ?? 250;
+    if (job.hours_worked > 0) {
+      expectedPayment = Math.round(job.hours_worked * rate);
+      formulaLabel = `${job.hours_worked} hr × ₹${rate}/hr = ₹${expectedPayment}`;
+    } else {
+      formulaLabel = "Enter hours (>0 hr) to calculate fair rate";
+    }
   }
 
   if (expectedPayment === 0) {
-    return { expectedPayment: 0, difference: 0, percentBelow: 0, status: "Fair" };
+    return { expectedPayment: 0, difference: 0, percentBelow: 0, basis, rate, unit, formulaLabel, status: "Fair" };
   }
   const difference = Math.round((job.payment - expectedPayment) * 100) / 100;
   const percentBelow = Math.round(((expectedPayment - job.payment) / expectedPayment) * 1000) / 10;
@@ -108,6 +178,10 @@ export function evaluateFairnessLocal(job: {
     expectedPayment,
     difference,
     percentBelow: Math.max(0, percentBelow),
+    basis,
+    rate,
+    unit,
+    formulaLabel,
     status: percentBelow > 10 ? "Possible Underpayment" : "Fair",
   };
 }
@@ -195,20 +269,57 @@ export function computeBenchmarksLocal(jobs: GigJob[]): CommunityBenchmark[] {
     const rates = matching.map((j) =>
       isDist ? Math.max(0, (j.payment - BASE_FARE) / j.distance) : j.payment / j.hours_worked,
     );
-    const seedWeight = 5;
+    const sampleCount = rates.length;
+    const sumRates = rates.reduce((a, b) => a + b, 0);
+    const loggedAverage = sampleCount > 0 ? Math.round((sumRates / sampleCount) * 10) / 10 : null;
     const avg =
-      Math.round(
-        ((seed.seed_rate * seedWeight + rates.reduce((a, b) => a + b, 0)) /
-          (seedWeight + rates.length)) *
-          10,
-      ) / 10;
-    return { ...seed, average_rate: avg, sample_count: rates.length };
+      sampleCount > 0
+        ? Math.round(((seed.seed_rate * 5 + sumRates) / (5 + sampleCount)) * 10) / 10
+        : seed.seed_rate;
+    return {
+      ...seed,
+      logged_average_rate: loggedAverage,
+      average_rate: avg,
+      sample_count: sampleCount,
+      community_sample_count: 0,
+      source: sampleCount > 0 ? "seeded_plus_local" : "seeded_only",
+    };
   });
 }
 
-export function computeStatsLocal(jobs: GigJob[]): WeeklyStats {
+function summarizeJobsBucket(bucket: GigJob[]): PeriodBucket {
+  const totalEarnings = Math.round(bucket.reduce((s, j) => s + j.payment, 0));
+  const totalHoursWorked = Math.round(bucket.reduce((s, j) => s + j.hours_worked, 0) * 10) / 10;
+  const underpaidJobs = bucket.filter((j) => j.status === "Possible Underpayment").length;
+  const totalShortfall = Math.round(
+    bucket.reduce((s, j) => (j.expected_payment > j.payment ? s + (j.expected_payment - j.payment) : s), 0),
+  );
+  const nightUnderpaid = bucket.filter(
+    (j) => j.status === "Possible Underpayment" && j.time_of_day === "Night",
+  ).length;
+  const platformBreakdown: Record<string, number> = {};
+  for (const j of bucket) {
+    platformBreakdown[j.platform] = Math.round((platformBreakdown[j.platform] ?? 0) + j.payment);
+  }
+  return {
+    totalEarnings,
+    totalHoursWorked,
+    totalJobs: bucket.length,
+    underpaidJobs,
+    totalShortfall,
+    nightUnderpaid,
+    avgHourlyRate: totalHoursWorked > 0 ? Math.round(totalEarnings / totalHoursWorked) : 0,
+    platformBreakdown,
+  };
+}
+
+function formatShortDate(d: Date): string {
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+export function computeStatsLocal(jobs: GigJob[], nowInput: Date = new Date()): WeeklyStats {
   const DAY_MS = 24 * 60 * 60 * 1000;
-  const now = new Date();
+  const now = new Date(nowInput);
   now.setHours(23, 59, 59, 999);
   const currentStart = new Date(now.getTime() - 6 * DAY_MS);
   currentStart.setHours(0, 0, 0, 0);
@@ -223,28 +334,17 @@ export function computeStatsLocal(jobs: GigJob[]): WeeklyStats {
     else if (d >= prevStart && d < currentStart) previousWeekJobs.push(j);
   }
 
-  const currentWeekEarnings = Math.round(currentWeekJobs.reduce((s, j) => s + j.payment, 0));
-  const previousWeekEarnings = Math.round(previousWeekJobs.reduce((s, j) => s + j.payment, 0));
+  const weekly = summarizeJobsBucket(currentWeekJobs);
+  const previous = summarizeJobsBucket(previousWeekJobs);
+  const allTime = summarizeJobsBucket(jobs);
+
   const weekOverWeekPct =
-    previousWeekEarnings > 0
-      ? Math.round(((currentWeekEarnings - previousWeekEarnings) / previousWeekEarnings) * 1000) / 10
+    previous.totalEarnings > 0
+      ? Math.round(((weekly.totalEarnings - previous.totalEarnings) / previous.totalEarnings) * 1000) / 10
       : null;
 
-  const totalEarnings = Math.round(jobs.reduce((s, j) => s + j.payment, 0));
-  const totalHoursWorked = Math.round(jobs.reduce((s, j) => s + j.hours_worked, 0) * 10) / 10;
-  const underpaidJobs = jobs.filter((j) => j.status === "Possible Underpayment").length;
-  const totalShortfall = Math.round(
-    jobs.reduce((s, j) => (j.expected_payment > j.payment ? s + (j.expected_payment - j.payment) : s), 0),
-  );
-  const nightUnderpaid = jobs.filter(
-    (j) => j.status === "Possible Underpayment" && j.time_of_day === "Night",
-  ).length;
-  const platformBreakdown: Record<string, number> = {};
   const dayMap: Record<string, number> = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
-  for (const j of jobs) {
-    platformBreakdown[j.platform] = Math.round((platformBreakdown[j.platform] ?? 0) + j.payment);
-  }
-  for (const j of currentWeekJobs.length > 0 ? currentWeekJobs : jobs) {
+  for (const j of currentWeekJobs) {
     const d = new Date(j.date);
     if (!isNaN(d.getTime())) {
       const label = DAY_LABELS[d.getDay()] ?? "Mon";
@@ -255,19 +355,19 @@ export function computeStatsLocal(jobs: GigJob[]): WeeklyStats {
     day,
     amount: dayMap[day] ?? 0,
   }));
+
+  const prevEnd = new Date(currentStart.getTime() - DAY_MS);
+
+  // Every top-level total uses the EXACT SAME 7-day window so platform totals == Weekly Earnings!
   return {
-    totalEarnings,
-    currentWeekEarnings,
-    previousWeekEarnings,
+    periodLabel: `${formatShortDate(currentStart)} – ${formatShortDate(now)}`,
+    previousPeriodLabel: `${formatShortDate(prevStart)} – ${formatShortDate(prevEnd)}`,
+    ...weekly,
+    currentWeekEarnings: weekly.totalEarnings,
+    previousWeekEarnings: previous.totalEarnings,
     weekOverWeekPct,
-    totalHoursWorked,
-    totalJobs: jobs.length,
-    underpaidJobs,
-    totalShortfall,
-    nightUnderpaid,
-    avgHourlyRate: totalHoursWorked > 0 ? Math.round(totalEarnings / totalHoursWorked) : 0,
-    platformBreakdown,
     weeklyEarnings,
+    allTime,
   };
 }
 

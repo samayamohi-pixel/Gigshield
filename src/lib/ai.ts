@@ -107,7 +107,7 @@ export async function generateWeeklyInsights(
       : "";
   return {
     provider: "local-demo",
-    text: `You earned ₹${stats.currentWeekEarnings.toLocaleString("en-IN")} in the last 7 days${topPlatform ? `, led overall by ${topPlatform[0]} (₹${topPlatform[1].toLocaleString("en-IN")})` : ""}.${wowText} ${stats.underpaidJobs} job(s) were flagged for possible underpayment${stats.totalShortfall > 0 ? ` (₹${stats.totalShortfall} gap)` : ""}${stats.nightUnderpaid > 0 ? `, with ${stats.nightUnderpaid} during night shifts` : ""}.`,
+    text: `- **Last 7 days**: Earned ₹${stats.currentWeekEarnings.toLocaleString("en-IN")}${topPlatform ? `, led by ${topPlatform[0]} (₹${topPlatform[1].toLocaleString("en-IN")})` : ""}.${wowText}\n- **Fairness check**: ${stats.underpaidJobs} job(s) flagged for possible underpayment${stats.totalShortfall > 0 ? ` (₹${stats.totalShortfall} gap)` : ""}.\n- **Night-shift risk**: ${stats.nightUnderpaid > 0 ? `${stats.nightUnderpaid} underpayment(s) occurred on night shifts — double-check payout breakdowns.` : "No night-shift underpayments in the last 7 days."}`,
   };
 }
 
@@ -179,13 +179,22 @@ export async function getFatigueCheckIn(hoursWorked: number, language = "en"): P
 export async function getSavingsAdvice(
   goal: number,
   current: number,
-  weeklyAvgEarning: number,
+  weeklyEarnings: number,
+  weeklyContribution: number,
+  estimatedWeeks: number,
   language = "en",
 ): Promise<string> {
   try {
     const data = await apiFetch<{ success: boolean; advice: string }>("/api/savings/advice", {
       method: "POST",
-      body: JSON.stringify({ goal, current, weeklyAvgEarning, language }),
+      body: JSON.stringify({
+        goal,
+        current,
+        weeklyAvgEarning: weeklyEarnings,
+        weeklyContribution,
+        estimatedWeeks,
+        language,
+      }),
     });
     if (data.success) return data.advice;
   } catch {
@@ -193,11 +202,9 @@ export async function getSavingsAdvice(
   }
   const remaining = Math.max(0, goal - current);
   const pct = goal > 0 ? Math.min(100, Math.round((current / goal) * 100)) : 0;
-  const weeklySave = Math.max(250, Math.round(weeklyAvgEarning * 0.15));
-  const weeks = remaining > 0 ? Math.ceil(remaining / weeklySave) : 0;
   return remaining === 0
     ? `You hit 100% of your ₹${goal.toLocaleString("en-IN")} goal! Ready to set your next milestone.`
-    : `You're ${pct}% of the way to ₹${goal.toLocaleString("en-IN")} with ₹${remaining.toLocaleString("en-IN")} remaining. Saving ~₹${weeklySave.toLocaleString("en-IN")}/week gets you there in about ${weeks} week(s) — set aside peak weekend surge pay first.`;
+    : `You're ${pct}% of the way to ₹${goal.toLocaleString("en-IN")} with ₹${remaining.toLocaleString("en-IN")} remaining. Saving ₹${weeklyContribution.toLocaleString("en-IN")}/week gets you there in about ${estimatedWeeks} week(s) — set aside peak weekend earnings first.`;
 }
 
 export async function generateUnsafeAlert(input: {

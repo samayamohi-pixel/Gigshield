@@ -303,28 +303,43 @@ export async function fatigueAdvice(hoursWorked, language = 'en') {
 }
 
 // ---------- 5. SAVINGS ADVICE ----------
-export async function savingsAdvice(goal, current, weeklyAvgEarning = null, language = 'en') {
-  const goalNum = Number(goal) || 0;
-  const currentNum = Number(current) || 0;
+export async function savingsAdvice(
+  goal,
+  current,
+  weeklyAvgEarning = null,
+  language = 'en',
+  customWeeklyContribution = null
+) {
+  const goalNum = Math.max(0, Number(goal) || 0);
+  const currentNum = Math.max(0, Number(current) || 0);
   const remaining = Math.max(0, goalNum - currentNum);
   const pct = goalNum > 0 ? Math.min(100, Math.round((currentNum / goalNum) * 100)) : 0;
+  const weeklySave =
+    customWeeklyContribution && Number(customWeeklyContribution) > 0
+      ? Math.round(Number(customWeeklyContribution))
+      : Math.max(250, Math.round((Number(weeklyAvgEarning) || 0) * 0.15));
+  const weeksLeft = remaining > 0 && weeklySave > 0 ? Math.ceil(remaining / weeklySave) : 0;
 
   if (!isGroqConfigured()) {
-    const weeklySave = weeklyAvgEarning ? Math.max(200, Math.round(Number(weeklyAvgEarning) * 0.15)) : 500;
-    const weeksLeft = remaining > 0 ? Math.ceil(remaining / weeklySave) : 0;
     return {
       text:
         remaining === 0
           ? `Amazing work — you've hit 100% of your ₹${goalNum.toLocaleString('en-IN')} goal!`
-          : `You're ${pct}% of the way to ₹${goalNum.toLocaleString('en-IN')} with ₹${remaining.toLocaleString('en-IN')} left. Setting aside ~₹${weeklySave.toLocaleString('en-IN')}/week could get you there in about ${weeksLeft} week(s) — try saving your peak weekend surge bonus first.`,
+          : `You're ${pct}% of the way to ₹${goalNum.toLocaleString('en-IN')} with ₹${remaining.toLocaleString('en-IN')} left. Setting aside ₹${weeklySave.toLocaleString('en-IN')}/week gets you there in about ${weeksLeft} week(s) — try saving your peak weekend bonus first.`,
       provider: 'fallback',
     };
   }
 
-  let userMessage = `Goal: ₹${goalNum}\nCurrent savings: ₹${currentNum}`;
-  if (weeklyAvgEarning) userMessage += `\nWeekly average earning: ₹${weeklyAvgEarning}`;
+  let userMessage = `Goal: ₹${goalNum}\nCurrent savings: ₹${currentNum}\nRemaining: ₹${remaining}\nWeekly contribution: ₹${weeklySave}\nEstimated weeks: ${weeksLeft}`;
+  if (weeklyAvgEarning) userMessage += `\nLast 7 days earnings: ₹${weeklyAvgEarning}`;
   const text = await callGroqMessages([
-    { role: 'system', content: withLanguage(loadPrompt('savings'), language) },
+    {
+      role: 'system',
+      content: withLanguage(
+        `${loadPrompt('savings')} Use the EXACT weekly contribution (₹${weeklySave}) and EXACT estimated weeks (${weeksLeft}) provided — do not recalculate them.`,
+        language
+      ),
+    },
     { role: 'user', content: userMessage },
   ]);
   return { text, provider: 'groq' };

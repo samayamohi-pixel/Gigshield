@@ -316,7 +316,7 @@ function ComplaintPage() {
 
         {draft ? (
           <GeneratedDocCard
-            title="Ready-to-Send Complaint"
+            title="Complaint Draft (Not Legal Advice — Review Before Sending)"
             content={draft}
             filename={`gigshield-complaint-${platform.toLowerCase()}.txt`}
             actions={

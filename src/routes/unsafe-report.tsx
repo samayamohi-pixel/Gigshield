@@ -38,7 +38,6 @@ export const Route = createFileRoute("/unsafe-report")({
 });
 
 function UnsafeReportPage() {
-  const { autotrigger } = Route.useSearch();
   const { t, language } = useLanguage();
   const [contactName, setContactName] = useState("Asha Kumar");
   const [contactPhone, setContactPhone] = useState("+91 98765 00000");
@@ -64,19 +63,15 @@ function UnsafeReportPage() {
   const [incDesc, setIncDesc] = useState("");
   const [reportDraft, setReportDraft] = useState("");
 
+  const [gpsStatus, setGpsStatus] = useState<"idle" | "granted" | "unavailable">("idle");
+
   useEffect(() => {
     fetchProfile().then((p) => {
       setWorkerName(p.full_name);
       if (p.trusted_contact_name) setContactName(p.trusted_contact_name);
       if (p.trusted_contact_phone) setContactPhone(p.trusted_contact_phone);
-      if (autotrigger === "1") {
-        setTimeout(() => {
-          grabGpsAndDraft();
-        }, 150);
-      }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autotrigger]);
+  }, []);
 
   const grabGpsAndDraft = async () => {
     setLocating(true);
@@ -89,10 +84,14 @@ function UnsafeReportPage() {
         const { latitude, longitude } = pos.coords;
         resolvedLoc = `https://maps.google.com/?q=${latitude.toFixed(5)},${longitude.toFixed(5)}`;
         setAlertLoc(resolvedLoc);
-        toast.success("Live GPS coordinates captured.");
+        setGpsStatus("granted");
+        toast.success("Location coordinates captured (review draft before sending).");
+      } else {
+        setGpsStatus("unavailable");
       }
     } catch {
-      toast.info("Using manual location text (GPS unavailable or blocked).");
+      setGpsStatus("unavailable");
+      toast.info("GPS permission unavailable — using the manual location text entered above.");
     } finally {
       const res = await generateUnsafeAlert({
         location: resolvedLoc,
@@ -115,6 +114,11 @@ function UnsafeReportPage() {
     await navigator.clipboard.writeText(alertDraft);
     toast.success("Alert message copied!");
   };
+
+  // Recalculate safety score automatically whenever area or shift changes
+  useEffect(() => {
+    setSafetyResult(evaluateSafetyLocal(checkArea, checkTime));
+  }, [checkArea, checkTime]);
 
   const handleCheckSafety = () => {
     setSafetyResult(evaluateSafetyLocal(checkArea, checkTime));
@@ -187,20 +191,36 @@ function UnsafeReportPage() {
 
             {alertDraft ? (
               <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+                <p className="text-xs font-semibold text-muted-foreground">
+                  Draft message — review before sending. Nothing is sent automatically.{" "}
+                  {gpsStatus === "granted"
+                    ? "(Includes browser GPS coordinates.)"
+                    : "(Uses manual location text; GPS not captured.)"}
+                </p>
                 <p className="text-sm leading-relaxed whitespace-pre-wrap">{alertDraft}</p>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild className="rounded-xl bg-success hover:bg-success/90">
                     <a href={whatsappUrl} target="_blank" rel="noreferrer">
-                      <MessageCircle className="size-4" /> Send on WhatsApp
+                      <MessageCircle className="size-4" /> Open WhatsApp Draft
                     </a>
                   </Button>
                   <Button asChild variant="outline" className="rounded-xl">
                     <a href={smsUrl}>
-                      <Smartphone className="size-4" /> Open SMS
+                      <Smartphone className="size-4" /> Open SMS Draft
                     </a>
                   </Button>
                   <Button variant="outline" onClick={copyAlert} className="rounded-xl">
                     <Copy className="size-4" /> Copy Alert
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setAlertDraft("");
+                      setGpsStatus("idle");
+                    }}
+                    className="rounded-xl text-muted-foreground"
+                  >
+                    Cancel / Clear Draft
                   </Button>
                 </div>
               </div>
@@ -211,7 +231,7 @@ function UnsafeReportPage() {
         {/* Route Safety Score Checker */}
         <SectionCard
           title={t("unsafe.routeChecker")}
-          description="Proxy score based on area lighting, traffic, and shift timing."
+          description="Heuristic proxy estimate based on area lighting, traffic, and shift timing — not a guarantee of safety."
         >
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2">
