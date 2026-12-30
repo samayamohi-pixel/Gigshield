@@ -9,6 +9,7 @@ import { computeCommunityBenchmarks } from "../logic/benchmark.js";
 import { calculateRouteSafety } from "../logic/safety.js";
 import { checkDailyFatigue } from "../logic/fatigue.js";
 import { parseGigScreenshotText } from "../src/lib/ocr.ts";
+import { buildChatFallback } from "../src/lib/ai-fallbacks.ts";
 
 const fixedNow = new Date(2026, 11, 30, 12, 0, 0); // Wed 30 Dec 2026 (local)
 const daysBefore = (n) => {
@@ -221,6 +222,22 @@ test("OCR parser handles Swiggy, Uber, Urban Company, empty, and noisy screensho
   assert.equal(garbage.platform, undefined);
 });
 
+test("chat fallback: fare without distance computes breakeven km and rate-limit notice is honest", () => {
+  const fareReply = buildChatFallback("fareNoDistance", "en", {
+    gigType: "Cab",
+    rate: 8,
+    paid: 120,
+    breakevenKm: 10,
+  });
+  assert.ok(fareReply.includes("₹40 base + ₹8/km"));
+  assert.ok(fareReply.includes("10 km"));
+  assert.ok(fareReply.includes("₹120"));
+
+  const rlReply = buildChatFallback("general", "en", { message: "hi", rateLimited: true });
+  assert.ok(rlReply.includes("daily rate limit"));
+  assert.ok(!rlReply.includes("no live AI connected"));
+});
+
 test("localization: all 5 languages have identical keys and zero mixed-script characters", () => {
   const i18nSrc = fs.readFileSync(new URL("../src/lib/i18n.tsx", import.meta.url), "utf8");
   const scripts = {
@@ -235,7 +252,7 @@ test("localization: all 5 languages have identical keys and zero mixed-script ch
     const lines = src.split("\n");
     let cur = null;
     for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^\s+(en|hi|te|ta|kn):\s*[\{`"]/);
+      const m = lines[i].match(/^\s+(en|hi|te|ta|kn):\s*(?:[\{`"]|hasBk)/);
       if (m) cur = m[1];
       if (cur && cur !== "en") {
         for (const [sc, re] of Object.entries(scripts)) {

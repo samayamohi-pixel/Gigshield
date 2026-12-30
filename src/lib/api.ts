@@ -564,7 +564,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit, timeoutMs = 
       headers: { "Content-Type": "application/json", ...authHeaders, ...(init?.headers ?? {}) },
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null) as { errorType?: string; error?: string } | null;
+      const detail = errBody?.errorType === "rate_limit" ? "rate_limit" : errBody?.error ?? "";
+      throw new Error(`HTTP ${res.status}${detail ? ` ${detail}` : ""}`);
+    }
     return (await res.json()) as T;
   } finally {
     clearTimeout(timeout);

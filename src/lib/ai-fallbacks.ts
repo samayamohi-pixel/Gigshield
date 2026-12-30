@@ -59,19 +59,44 @@ export const ASSISTANT_WELCOME: Record<LanguageCode, string> = {
 };
 
 export function buildChatFallback(
-  kind: "fare" | "rights" | "complaint" | "savings" | "safety" | "general",
+  kind: "fare" | "fareNoDistance" | "rights" | "complaint" | "savings" | "safety" | "general",
   langInput: string,
   params: {
     km?: number;
     gigType?: string;
+    rate?: number;
+    breakevenKm?: number;
     expected?: number;
     paid?: number;
     diff?: number;
     status?: string;
     message?: string;
+    rateLimited?: boolean;
   } = {},
 ): string {
   const lang = normalizeLang(langInput);
+  if (kind === "fareNoDistance") {
+    const gigType = params.gigType ?? "Cab";
+    const rate = params.rate ?? 8;
+    const paid = params.paid;
+    const bk = params.breakevenKm;
+    const hasBk = paid !== undefined && bk !== undefined;
+    const paidPart: Record<LanguageCode, string> = {
+      en: hasBk ? ` For ₹${paid}, the breakeven distance is ${bk} km — shorter than ${bk} km means above the estimate (overpaid vs formula), longer than ${bk} km means below the estimate (underpaid if >10% below).` : "",
+      hi: hasBk ? ` ₹${paid} के लिए संतुलन दूरी ${bk} km है — इससे कम दूरी हो तो अनुमान से अधिक भुगतान, और अधिक दूरी हो तो कम भुगतान (>10% कम होने पर फ़्लैग)।` : "",
+      te: hasBk ? ` ₹${paid} కి సమతౌల్య దూరం ${bk} km — దీనికంటే తక్కువ దూరం అయితే అంచనా కంటే ఎక్కువ చెల్లింపు, ఎక్కువ దూరం అయితే తక్కువ చెల్లింపు.` : "",
+      ta: hasBk ? ` ₹${paid} க்கு சமநிலை தூரம் ${bk} km — இதை விட குறைவான தூரம் எனில் மதிப்பீட்டை விட அதிகம், அதிகமான தூரம் எனில் குறைவு.` : "",
+      kn: hasBk ? ` ₹${paid} ಗೆ ಸಮತೋಲನ ದೂರ ${bk} km — ಇದಕ್ಕಿಂತ ಕಡಿಮೆ ದೂರವಾದರೆ ಅಂದಾಜಿಗಿಂತ ಹೆಚ್ಚು ಪಾವತಿ, ಹೆಚ್ಚು ದೂರವಾದರೆ ಕಡಿಮೆ ಪಾವತಿ.` : "",
+    };
+    const map: Record<LanguageCode, string> = {
+      en: `For ${gigType}, GigShield's formula estimate is ₹40 base + ₹${rate}/km.${paidPart.en} Share the exact distance in km and I'll calculate the exact estimate. (Reference estimate only, not a guaranteed legal wage.)`,
+      hi: `${gigType} के लिए GigShield अनुमान फ़ॉर्मूला ₹40 बेस + ₹${rate}/km है।${paidPart.hi} सटीक दूरी (km) बताएँ तो मैं पूरा हिसाब निकाल दूँगा। (केवल संदर्भ अनुमान, कानूनी वेतन गारंटी नहीं।)`,
+      te: `${gigType} కోసం GigShield అంచనా ఫార్ములా ₹40 బేస్ + ₹${rate}/km.${paidPart.te} ఖచ్చితమైన దూరాన్ని (km) చెబితే నేను ఖచ్చితమైన అంచనా చెబుతాను.`,
+      ta: `${gigType} க்கு GigShield மதிப்பீட்டு சூத்திரம் ₹40 அடிப்படை + ₹${rate}/km.${paidPart.ta} சரியான தூரத்தை (km) பகிர்ந்தால் துல்லியமாக கணக்கிடுவேன்.`,
+      kn: `${gigType} ಗೆ GigShield ಅಂದಾಜು ಸೂತ್ರ ₹40 ಮೂಲ + ₹${rate}/km.${paidPart.kn} ನಿಖರ ದೂರ (km) ತಿಳಿಸಿದರೆ ನಿಖರ ಲೆಕ್ಕ ನೀಡುತ್ತೇನೆ.`,
+    };
+    return map[lang];
+  }
   if (kind === "fare") {
     const km = params.km ?? 0;
     const gigType = params.gigType ?? "Food Delivery";
@@ -131,6 +156,16 @@ export function buildChatFallback(
     return map[lang];
   }
   const msg = params.message ?? "";
+  if (params.rateLimited) {
+    const rl: Record<LanguageCode, string> = {
+      en: `Live AI temporarily hit its daily rate limit, so I'm using offline formulas right now. I received: "${msg}". Share distance in km and ₹ payout for an instant fare check, or use the Job History / Complaint / Savings / Unsafe Report tabs.`,
+      hi: `लाइव AI की दैनिक सीमा अभी पूरी हो गई है, इसलिए ऑफ़लाइन फ़ॉर्मूला मोड सक्रिय है। आपका संदेश: "${msg}"। तुरंत जाँच के लिए दूरी (km) और ₹ राशि बताएँ।`,
+      te: `లైవ్ AI రోజువారీ పరిమితి తాత్కాలికంగా పూర్తయింది — ఆఫ్‌లైన్ ఫార్ములా సమాధానాలు అందుబాటులో ఉన్నాయి. మీ సందేశం: "${msg}". తక్షణ తనిఖీ కోసం దూరం (km) మరియు ₹ మొత్తం చెప్పండి.`,
+      ta: `நேரலை AI தினசரி வரம்பு தற்காலிகமாக நிறைவடைந்துள்ளது — ஆஃப்லைன் சூத்திர முறை இயங்குகிறது. உங்கள் செய்தி: "${msg}". தூரம் (km) மற்றும் ₹ தொகையைப் பகிர்ந்தால் உடனடியாகச் சரிபார்ப்பேன்.`,
+      kn: `ಲೈವ್ AI ದೈನಂದಿನ ಮಿತಿ ತಾತ್ಕಾಲಿಕವಾಗಿ ತಲುಪಿದೆ — ಆಫ್‌ಲೈನ್ ಸೂತ್ರ ಮೋಡ್ ಸಕ್ರಿಯವಾಗಿದೆ. ನಿಮ್ಮ ಸಂದೇಶ: "${msg}". ತಕ್ಷಣದ ಪರಿಶೀಲನೆಗೆ ದೂರ (km) ಮತ್ತು ₹ ಮೊತ್ತ ತಿಳಿಸಿ.`,
+    };
+    return rl[lang];
+  }
   const map: Record<LanguageCode, string> = {
     en: `Offline demo mode (no live AI connected). I received: "${msg}". You can check fare formulas, log jobs, scan screenshots locally with OCR, review savings timelines, and draft complaints or safety messages here.`,
     hi: `ऑफ़लाइन डेमो मोड (लाइव AI जुड़ा नहीं है)। आपका संदेश मिला: "${msg}"। यहाँ आप किराया फ़ॉर्मूला जाँच सकते हैं, काम जोड़ सकते हैं, लोकल OCR स्कैन कर सकते हैं, बचत योजना और ड्राफ़्ट बना सकते हैं।`,

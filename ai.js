@@ -54,28 +54,51 @@ function withLanguage(prompt, language = 'en') {
   return `${prompt}\n\nIMPORTANT: Respond STRICTLY in ${label}. Do NOT mix words from other Indian languages. Keep numbers, dates, and ₹ currency symbols clear.`;
 }
 
-async function resolveFallbackModel(apiKey) {
-  const res = await fetch(MODELS_URL, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  const ids = (data?.data || []).map((m) => m.id).filter(Boolean);
-  const preferred = [
-    'openai/gpt-oss-120b',
-    'openai/gpt-oss-20b',
-    'qwen/qwen3-32b',
-    'llama-4-scout-17b-16e-instruct',
-  ];
-  for (const candidate of preferred) {
-    if (ids.includes(candidate)) return candidate;
+const MODEL_CANDIDATES = [
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'llama-3.3-70b-versatile',
+  'qwen/qwen3-32b',
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'llama-4-scout-17b-16e-instruct',
+  'llama-3.1-8b-instant',
+];
+let cachedModels = [];
+let cachedModelsAt = 0;
+const rateLimitedUntil = new Map();
+
+async function getCandidateModels(apiKey) {
+  const now = Date.now();
+  if (cachedModels.length === 0 || now - cachedModelsAt > 10 * 60 * 1000) {
+    try {
+      const res = await fetch(MODELS_URL, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const ids = (data?.data || []).map((m) => m.id).filter(Boolean);
+        const usable = ids.filter(
+          (id) => !/whisper|tts|guard|embed|rerank|orpheus|playai|safeguard/i.test(id)
+        );
+        const ordered = [
+          ...MODEL_CANDIDATES.filter((m) => usable.includes(m)),
+          ...usable.filter((m) => !MODEL_CANDIDATES.includes(m)),
+        ];
+        if (ordered.length > 0) {
+          cachedModels = ordered;
+          cachedModelsAt = now;
+        }
+      }
+    } catch {
+      // fall back to static candidate list
+    }
   }
-  return (
-    ids.find(
-      (id) =>
-        !/whisper|tts|guard|embed|rerank|orpheus|playai/i.test(id)
-    ) || null
-  );
+  const base = cachedModels.length > 0 ? cachedModels : MODEL_CANDIDATES;
+  const preferred = process.env.GROQ_MODEL
+    ? [process.env.GROQ_MODEL, ...base.filter((m) => m !== process.env.GROQ_MODEL)]
+    : [DEFAULT_MODEL, ...base.filter((m) => m !== DEFAULT_MODEL)];
+  const active = preferred.filter((m) => (rateLimitedUntil.get(m) || 0) <= now);
+  return active.length > 0 ? active : preferred;
 }
 
 async function callGroqMessages(messages) {
@@ -84,60 +107,52 @@ async function callGroqMessages(messages) {
     throw new Error('GROQ_API_KEY is not configured');
   }
 
-  let modelToUse = process.env.GROQ_MODEL || cachedModel || DEFAULT_MODEL;
+  const models = await getCandidateModels(apiKey);
+  let lastError = 'No Groq model available';
 
-  let response = await fetch(URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: modelToUse,
-      messages,
-      temperature: 0.4,
-    }),
-  });
+  for (const modelToUse of models.slice(0, 5)) {
+    const response = await fetch(URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: modelToUse,
+        messages,
+        temperature: 0.4,
+      }),
+    });
 
-  if (response.status === 404) {
-    const errText = await response.text().catch(() => '');
-    if (errText.includes('model_not_found') || errText.includes('does not exist')) {
-      const discovered = await resolveFallbackModel(apiKey).catch(() => null);
-      if (discovered && discovered !== modelToUse) {
-        console.warn(`Groq model ${modelToUse} unavailable; switching to ${discovered}`);
-        cachedModel = discovered;
-        modelToUse = discovered;
-        response = await fetch(URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model: modelToUse,
-            messages,
-            temperature: 0.4,
-          }),
-        });
-      } else {
-        throw new Error(`Groq API error (404): ${errText.slice(0, 200)}`);
-      }
-    } else {
-      throw new Error(`Groq API error (404): ${errText.slice(0, 200)}`);
+    if (response.status === 429) {
+      const errText = await response.text().catch(() => '');
+      const cooldownMs = /requests per day|RPD/i.test(errText) ? 10 * 60 * 1000 : 30 * 1000;
+      rateLimitedUntil.set(modelToUse, Date.now() + cooldownMs);
+      lastError = `Groq API error (429 on ${modelToUse}): ${errText.slice(0, 200)}`;
+      continue;
     }
+
+    if (response.status === 404) {
+      const errText = await response.text().catch(() => '');
+      lastError = `Groq API error (404 on ${modelToUse}): ${errText.slice(0, 200)}`;
+      continue;
+    }
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      throw new Error(`Groq API error (${response.status}): ${errText.slice(0, 200)}`);
+    }
+
+    const data = await response.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) {
+      lastError = `Empty Groq response from ${modelToUse}`;
+      continue;
+    }
+    return content.trim();
   }
 
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(`Groq API error (${response.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new Error('Groq API returned an empty response');
-  }
-  return content.trim();
+  throw new Error(lastError);
 }
 
 // ---------- 1. CHATBOT (stateless per-request memory) ----------

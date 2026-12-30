@@ -15,7 +15,18 @@ import type { TimeOfDay } from "./mock-data";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models";
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
-let cachedModel = process.env["GROQ_MODEL"] || DEFAULT_MODEL;
+const MODEL_CANDIDATES = [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "llama-3.3-70b-versatile",
+  "qwen/qwen3-32b",
+  "meta-llama/llama-4-scout-17b-16e-instruct",
+  "llama-4-scout-17b-16e-instruct",
+  "llama-3.1-8b-instant",
+];
+let cachedModels: string[] = [];
+let cachedModelsAt = 0;
+const rateLimitedUntil = new Map<string, number>();
 
 const LANGUAGE_LABELS: Record<string, string> = {
   en: "English",
@@ -48,57 +59,86 @@ function withLang(prompt: string, language = "en") {
   return `${prompt}\n\nIMPORTANT: Respond STRICTLY in ${LANGUAGE_LABELS[language] ?? language}. Do NOT mix words from other Indian languages. Keep numbers, dates, and ₹ symbols clear.`;
 }
 
-async function resolveFallbackModel(apiKey: string): Promise<string | null> {
-  const res = await fetch(GROQ_MODELS_URL, { headers: { Authorization: `Bearer ${apiKey}` } });
-  if (!res.ok) return null;
-  const data = (await res.json()) as { data?: { id?: string }[] };
-  const ids = (data.data ?? []).map((m) => m.id ?? "").filter(Boolean);
-  for (const preferred of [
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-20b",
-    "qwen/qwen3-32b",
-    "llama-4-scout-17b-16e-instruct",
-  ]) {
-    if (ids.includes(preferred)) return preferred;
+async function getCandidateModels(apiKey: string): Promise<string[]> {
+  const envModel = process.env["GROQ_MODEL"];
+  const now = Date.now();
+  if (cachedModels.length === 0 || now - cachedModelsAt > 10 * 60 * 1000) {
+    try {
+      const res = await fetch(GROQ_MODELS_URL, { headers: { Authorization: `Bearer ${apiKey}` } });
+      if (res.ok) {
+        const data = (await res.json()) as { data?: { id?: string }[] };
+        const ids = (data.data ?? []).map((m) => m.id ?? "").filter(Boolean);
+        const usable = ids.filter(
+          (id) => !/whisper|tts|guard|embed|rerank|orpheus|playai|safeguard/i.test(id),
+        );
+        const ordered = [
+          ...MODEL_CANDIDATES.filter((m) => usable.includes(m)),
+          ...usable.filter((m) => !MODEL_CANDIDATES.includes(m)),
+        ];
+        if (ordered.length > 0) {
+          cachedModels = ordered;
+          cachedModelsAt = now;
+        }
+      }
+    } catch {
+      // fall back to static list
+    }
   }
-  return ids.find((id) => !/whisper|tts|guard|embed|rerank|orpheus|playai/i.test(id)) ?? null;
+  const base = cachedModels.length > 0 ? cachedModels : MODEL_CANDIDATES;
+  const preferred = envModel ? [envModel, ...base.filter((m) => m !== envModel)] : [DEFAULT_MODEL, ...base.filter((m) => m !== DEFAULT_MODEL)];
+  const active = preferred.filter((m) => (rateLimitedUntil.get(m) ?? 0) <= now);
+  return active.length > 0 ? active : preferred;
+}
+
+class GroqRateLimitError extends Error {
+  constructor(msg: string) {
+    super(msg);
+    this.name = "GroqRateLimitError";
+  }
 }
 
 async function callGroq(messages: { role: string; content: string }[]): Promise<string> {
   const apiKey = process.env["GROQ_API_KEY"] ?? "";
-  let model = process.env["GROQ_MODEL"] || cachedModel || DEFAULT_MODEL;
+  const models = await getCandidateModels(apiKey);
+  let sawRateLimit = false;
+  let lastError = "No Groq model available";
 
-  const send = (m: string) =>
-    fetch(GROQ_URL, {
+  for (const model of models.slice(0, 5)) {
+    const res = await fetch(GROQ_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model: m, messages, temperature: 0.4 }),
+      body: JSON.stringify({ model, messages, temperature: 0.4 }),
     });
 
-  let res = await send(model);
-  if (res.status === 404) {
-    const errText = await res.text().catch(() => "");
-    if (errText.includes("model_not_found") || errText.includes("does not exist")) {
-      const alt = await resolveFallbackModel(apiKey).catch(() => null);
-      if (alt && alt !== model) {
-        cachedModel = alt;
-        model = alt;
-        res = await send(model);
-      } else {
-        throw new Error(`Groq API error (404): ${errText.slice(0, 200)}`);
-      }
-    } else {
-      throw new Error(`Groq API error (404): ${errText.slice(0, 200)}`);
+    if (res.status === 429) {
+      sawRateLimit = true;
+      const errText = await res.text().catch(() => "");
+      // Cool down rate-limited model (10 min for daily quota, 30s for per-minute)
+      const cooldownMs = /requests per day|RPD/i.test(errText) ? 10 * 60 * 1000 : 30 * 1000;
+      rateLimitedUntil.set(model, Date.now() + cooldownMs);
+      lastError = `Groq API error (429 on ${model}): ${errText.slice(0, 200)}`;
+      continue;
     }
+    if (res.status === 404) {
+      const errText = await res.text().catch(() => "");
+      lastError = `Groq API error (404 on ${model}): ${errText.slice(0, 200)}`;
+      continue;
+    }
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Groq API error (${res.status}): ${errText.slice(0, 200)}`);
+    }
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) {
+      lastError = `Empty Groq response from ${model}`;
+      continue;
+    }
+    return content.trim();
   }
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Groq API error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error("Empty Groq response");
-  return content.trim();
+
+  if (sawRateLimit) throw new GroqRateLimitError(lastError);
+  throw new Error(lastError);
 }
 
 function json(data: unknown, status = 200): Response {
@@ -311,6 +351,9 @@ export async function handleServerApiRequest(request: Request): Promise<Response
 
     return json({ success: false, error: "API route not found" }, 404);
   } catch (err) {
+    if (err instanceof GroqRateLimitError) {
+      return json({ success: false, errorType: "rate_limit", error: err.message }, 429);
+    }
     return json({ success: false, error: err instanceof Error ? err.message : "Server error" }, 502);
   }
 }

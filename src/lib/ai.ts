@@ -40,6 +40,7 @@ export async function askAssistant(
   language = "en",
 ): Promise<{ reply: string; provider: string }> {
   const lang = normalizeLang(language);
+  let rateLimited = false;
   try {
     const data = await apiFetch<{ success: boolean; reply: string; provider: string }>(
       "/api/chat",
@@ -52,19 +53,41 @@ export async function askAssistant(
     if (data.success && data.provider === "groq" && data.reply) {
       return { reply: data.reply, provider: "groq" };
     }
-  } catch {
-    // deterministic fallback below
+  } catch (err) {
+    if (err instanceof Error && /429|rate.?limit/i.test(err.message)) {
+      rateLimited = true;
+    }
   }
 
   const q = message.toLowerCase();
   const kmMatch = q.match(/(\d+(?:\.\d+)?)\s*km/);
-  const payMatch = q.match(/₹\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rs|rupee|payout)/i);
+  const payMatch =
+    q.match(/₹\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rs|rupee|payout)/i) ??
+    q.match(/\bfor\s+(\d+(?:\.\d+)?)\b/i);
+
+  const isRide =
+    q.includes("cab") ||
+    q.includes("uber") ||
+    q.includes("ola") ||
+    q.includes("rapido") ||
+    q.includes("bike taxi") ||
+    q.includes("auto") ||
+    q.includes("rode") ||
+    q.includes("ride");
+  const isDelivery = q.includes("swiggy") || q.includes("zomato") || q.includes("blinkit") || q.includes("delivery");
+  const isFareQuestion =
+    q.includes("fair") ||
+    q.includes("overpaid") ||
+    q.includes("underpaid") ||
+    q.includes("fare") ||
+    q.includes("payout") ||
+    isRide ||
+    isDelivery;
 
   if (kmMatch && payMatch) {
     const km = Number(kmMatch[1]);
     const paid = Number(payMatch[1] ?? payMatch[2]);
-    const gigType =
-      q.includes("cab") || q.includes("uber") || q.includes("ola") ? "Cab" : "Food Delivery";
+    const gigType = isRide ? "Cab" : "Food Delivery";
     const result = evaluateFairnessLocal({
       gig_type: gigType,
       distance: km,
@@ -72,7 +95,7 @@ export async function askAssistant(
       payment: paid,
     });
     return {
-      provider: "local-fallback",
+      provider: rateLimited ? "rate-limited" : "local-fallback",
       reply: buildChatFallback("fare", lang, {
         km,
         gigType,
@@ -80,6 +103,22 @@ export async function askAssistant(
         paid,
         diff: result.difference,
         status: result.status,
+      }),
+    };
+  }
+  if (isFareQuestion) {
+    const gigType = isRide ? "Cab" : "Food Delivery";
+    const rate = isRide ? 8 : 7;
+    const paid = payMatch ? Number(payMatch[1] ?? payMatch[2]) : undefined;
+    const breakevenKm =
+      paid !== undefined && paid > 40 ? Math.round(((paid - 40) / rate) * 10) / 10 : undefined;
+    return {
+      provider: rateLimited ? "rate-limited" : "local-fallback",
+      reply: buildChatFallback("fareNoDistance", lang, {
+        gigType,
+        rate,
+        ...(paid !== undefined ? { paid } : {}),
+        ...(breakevenKm !== undefined ? { breakevenKm } : {}),
       }),
     };
   }
@@ -92,7 +131,7 @@ export async function askAssistant(
     q.includes("உரிமை") ||
     q.includes("ಹಕ್ಕು")
   ) {
-    return { provider: "local-fallback", reply: buildChatFallback("rights", lang) };
+    return { provider: rateLimited ? "rate-limited" : "local-fallback", reply: buildChatFallback("rights", lang) };
   }
   if (
     q.includes("complain") ||
@@ -102,7 +141,7 @@ export async function askAssistant(
     q.includes("புகார்") ||
     q.includes("ದೂರು")
   ) {
-    return { provider: "local-fallback", reply: buildChatFallback("complaint", lang) };
+    return { provider: rateLimited ? "rate-limited" : "local-fallback", reply: buildChatFallback("complaint", lang) };
   }
   if (
     q.includes("save") ||
@@ -112,7 +151,7 @@ export async function askAssistant(
     q.includes("சேமி") ||
     q.includes("ಉಳಿತಾಯ")
   ) {
-    return { provider: "local-fallback", reply: buildChatFallback("savings", lang) };
+    return { provider: rateLimited ? "rate-limited" : "local-fallback", reply: buildChatFallback("savings", lang) };
   }
   if (
     q.includes("unsafe") ||
@@ -123,11 +162,11 @@ export async function askAssistant(
     q.includes("பாதுகாப்பற்ற") ||
     q.includes("ಅಸುರಕ್ಷಿತ")
   ) {
-    return { provider: "local-fallback", reply: buildChatFallback("safety", lang) };
+    return { provider: rateLimited ? "rate-limited" : "local-fallback", reply: buildChatFallback("safety", lang) };
   }
   return {
-    provider: "local-fallback",
-    reply: buildChatFallback("general", lang, { message }),
+    provider: rateLimited ? "rate-limited" : "local-fallback",
+    reply: buildChatFallback("general", lang, { message, rateLimited }),
   };
 }
 
