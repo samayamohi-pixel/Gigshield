@@ -176,6 +176,7 @@ let demoJobs = [
     expected_payment: fairness.expectedPayment,
     status: fairness.status,
     safety_score: safety.score,
+    isSample: true,
     created_at: new Date(job.date).toISOString(),
   };
 });

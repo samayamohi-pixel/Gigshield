@@ -15,7 +15,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { evaluateFairnessLocal, fetchJobs, removeJob, updateExistingJob } from "@/lib/api";
+import {
+  evaluateFairnessLocal,
+  fetchJobs,
+  isSampleJob,
+  removeJob,
+  updateExistingJob,
+} from "@/lib/api";
 import {
   formatINR,
   platforms,
@@ -42,6 +48,7 @@ function HistoryPage() {
   const [platformFilter, setPlatformFilter] = useState<string>("All");
   const [editing, setEditing] = useState<GigJob | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [dataLoading, setDataLoading] = useState(true);
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,9 +93,13 @@ function HistoryPage() {
   };
 
   const load = async () => {
-    const res = await fetchJobs();
-    setJobs(res.jobs);
-    setBenchmarks(res.benchmarks);
+    try {
+      const res = await fetchJobs();
+      setJobs(res.jobs);
+      setBenchmarks(res.benchmarks);
+    } finally {
+      setDataLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -152,8 +163,20 @@ function HistoryPage() {
           </select>
         </div>
 
-        <SectionCard title={t("history.loggedJobs").replace("{count}", String(filtered.length))}>
-          {filtered.length === 0 ? (
+        <SectionCard
+          title={
+            dataLoading
+              ? t("common.dataLoading")
+              : t("history.loggedJobs").replace("{count}", String(filtered.length))
+          }
+        >
+          {dataLoading ? (
+            <div className="space-y-3" aria-busy="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-20 animate-pulse rounded-2xl bg-secondary" />
+              ))}
+            </div>
+          ) : filtered.length === 0 ? (
             <div className="py-8 text-center">
               <p className="text-sm text-muted-foreground">{t("history.noMatch")}</p>
               <Button asChild className="mt-4 rounded-xl">
@@ -174,7 +197,7 @@ function HistoryPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{job.platform}</span>
                         <Badge variant="outline" className="rounded-full text-[11px]">
-                          {job.gig_type}
+                          {t(`gig.${job.gig_type}`, job.gig_type)}
                         </Badge>
                         <Badge
                           variant={isUnderpaid ? "destructive" : "secondary"}
@@ -188,13 +211,14 @@ function HistoryPage() {
                           {isUnderpaid ? t("common.underpaid") : t("common.fair")}
                         </Badge>
                         <Badge variant="outline" className="rounded-full text-[10px]">
-                          {job.isSample ? t("common.sample") : t("common.userAdded")}
+                          {isSampleJob(job) ? t("common.sample") : t("common.userAdded")}
                         </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {job.date} · {job.time_of_day} · {job.location || "General Area"} ·{" "}
+                        {job.date} · {t(`shift.${job.time_of_day}`, job.time_of_day)} ·{" "}
+                        {job.location || "General Area"} ·{" "}
                         {job.distance > 0 ? `${job.distance} km · ` : ""}
-                        {job.hours_worked} hrs
+                        {job.hours_worked} {t("common.hrs")}
                         {job.safety_score !== undefined
                           ? ` · ${t("history.safetyHeuristic").replace("{score}", String(job.safety_score))}`
                           : ""}
@@ -288,7 +312,7 @@ function HistoryPage() {
               <tbody className="divide-y divide-border">
                 {benchmarks.map((b) => (
                   <tr key={b.gig_type}>
-                    <td className="py-2.5 pr-4 font-medium">{b.gig_type}</td>
+                    <td className="py-2.5 pr-4 font-medium">{t(`gig.${b.gig_type}`, b.gig_type)}</td>
                     <td className="py-2.5 pr-4 text-muted-foreground">
                       ₹{b.seed_rate}/{b.unit === "per_km" ? "km" : "hr"}
                     </td>
@@ -315,7 +339,7 @@ function HistoryPage() {
             <form onSubmit={handleSaveEdit} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="edPlatform">Platform</Label>
+                  <Label htmlFor="edPlatform">{t("add.platform")}</Label>
                   <select
                     id="edPlatform"
                     value={editing.platform}
@@ -330,7 +354,7 @@ function HistoryPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edGigType">Gig Type</Label>
+                  <Label htmlFor="edGigType">{t("add.gigType")}</Label>
                   <select
                     id="edGigType"
                     value={editing.gig_type}
@@ -339,16 +363,17 @@ function HistoryPage() {
                   >
                     {workCategories.map((c) => (
                       <option key={c} value={c}>
-                        {c}
+                        {t(`gig.${c}`, c)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edPay">Payout (₹)</Label>
+                  <Label htmlFor="edPay">{t("add.amount")}</Label>
                   <Input
                     id="edPay"
                     type="number"
+                    step="0.01"
                     min="0"
                     value={editing.payment}
                     onChange={(e) => setEditing({ ...editing, payment: Number(e.target.value) || 0 })}
@@ -356,7 +381,7 @@ function HistoryPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edDist">Distance (km)</Label>
+                  <Label htmlFor="edDist">{t("add.distance")}</Label>
                   <Input
                     id="edDist"
                     type="number"
@@ -370,12 +395,13 @@ function HistoryPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edHrs">Hours</Label>
+                  <Label htmlFor="edHrs">{t("add.hours")}</Label>
                   <Input
                     id="edHrs"
                     type="number"
-                    step="0.5"
-                    min="0"
+                    step="0.25"
+                    min="0.25"
+                    max="24"
                     value={editing.hours_worked}
                     onChange={(e) =>
                       setEditing({ ...editing, hours_worked: Number(e.target.value) || 0 })
@@ -384,7 +410,7 @@ function HistoryPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edDate">Date</Label>
+                  <Label htmlFor="edDate">{t("add.date")}</Label>
                   <Input
                     id="edDate"
                     type="date"
@@ -394,7 +420,7 @@ function HistoryPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edShift">Shift</Label>
+                  <Label htmlFor="edShift">{t("add.timeOfDay")}</Label>
                   <select
                     id="edShift"
                     value={editing.time_of_day}
@@ -405,13 +431,13 @@ function HistoryPage() {
                   >
                     {TIME_OF_DAY_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {t(`shift.${opt}`, opt)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edLoc">Area / Location</Label>
+                  <Label htmlFor="edLoc">{t("add.location")}</Label>
                   <Input
                     id="edLoc"
                     value={editing.location}

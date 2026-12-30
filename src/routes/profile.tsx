@@ -164,73 +164,56 @@ function ProfilePage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex items-center justify-between rounded-2xl bg-secondary p-3.5">
               <span className="flex items-center gap-2 text-sm font-medium">
-                <Server className="size-4 text-primary" /> Backend API
+                <Server className="size-4 text-primary" /> {t("profile.apiLabel")}
               </span>
               <Badge variant={health.online ? "secondary" : "outline"} className="rounded-full">
-                {health.online ? "Online" : "Local Demo"}
+                {health.online ? t("profile.statusOnline") : t("profile.statusLocalDemo")}
               </Badge>
             </div>
             <div className="flex items-center justify-between rounded-2xl bg-secondary p-3.5">
               <span className="flex items-center gap-2 text-sm font-medium">
-                <Sparkles className="size-4 text-primary" /> Groq AI
+                <Sparkles className="size-4 text-primary" /> {t("profile.aiLabel")}
               </span>
               <Badge
                 variant={health.groqConfigured ? "secondary" : "outline"}
                 className="rounded-full"
               >
-                {health.groqConfigured ? "Connected" : "Fallback"}
+                {health.groqConfigured ? t("profile.statusConnected") : t("profile.statusFallback")}
               </Badge>
             </div>
             <div className="flex items-center justify-between rounded-2xl bg-secondary p-3.5">
               <span className="flex items-center gap-2 text-sm font-medium">
-                <Database className="size-4 text-primary" /> Storage
+                <Database className="size-4 text-primary" /> {t("profile.storageLabel")}
               </span>
               <Badge
                 variant={health.supabaseConfigured ? "secondary" : "outline"}
                 className="rounded-full"
               >
-                {health.supabaseConfigured ? "Supabase" : "Demo Store"}
+                {health.supabaseConfigured
+                  ? t("profile.statusSupabase")
+                  : t("profile.statusDemoStore")}
               </Badge>
             </div>
             <div className="flex items-center justify-between rounded-2xl bg-secondary p-3.5">
               <span className="flex items-center gap-2 text-sm font-medium">
-                <ShieldCheck className="size-4 text-primary" /> Twilio SMS
+                <ShieldCheck className="size-4 text-primary" /> {t("profile.smsLabel")}
               </span>
               <Badge
                 variant={health.twilioConfigured ? "secondary" : "outline"}
                 className="rounded-full"
               >
-                {health.twilioConfigured ? "Active" : "WA/SMS Link"}
+                {health.twilioConfigured ? t("profile.statusActive") : t("profile.statusDraftLink")}
               </Badge>
             </div>
           </div>
         </SectionCard>
 
-        <SectionCard
-          title={t("profile.storageTitle")}
-          description={t("profile.storageDesc")}
-        >
+        <SectionCard title={t("profile.storageTitle")} description={t("profile.storageDesc")}>
           <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
-            <li>
-              <strong>Demo mode storage:</strong> Without Supabase credentials, jobs, savings goals,
-              profile details, language preference, and tracked complaint drafts are stored locally
-              in this browser’s <code>localStorage</code> (<code>gigshield_jobs_v1</code>,{" "}
-              <code>gigshield_savings_v1</code>, <code>gigshield_profile_v1</code>,{" "}
-              <code>gigshield_complaints_v1</code>, <code>gigshield_lang</code>).
-            </li>
-            <li>
-              <strong>Persistence limits:</strong> Browser demo data is not synced across devices or
-              backed up to a real account, and clears if you clear site data. Seeded entries are
-              clearly labeled <strong>Sample</strong>.
-            </li>
-            <li>
-              <strong>OCR privacy:</strong> Screenshot scanning runs locally inside your browser
-              using Tesseract.js; uploaded screenshots are not sent to a server.
-            </li>
-            <li>
-              <strong>Safety & complaints:</strong> Alert and complaint drafts are never sent
-              automatically. API keys remain server-side only.
-            </li>
+            <li>{t("profile.storage1")}</li>
+            <li>{t("profile.storage2")}</li>
+            <li>{t("profile.storage3")}</li>
+            <li>{t("profile.storage4")}</li>
           </ul>
         </SectionCard>
       </div>

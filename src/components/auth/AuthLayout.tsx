@@ -1,5 +1,6 @@
 import { ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { useLanguage } from "@/lib/i18n";
 
 export function AuthLayout({
   heading,
@@ -12,6 +13,7 @@ export function AuthLayout({
   children: ReactNode;
   footer: ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-border bg-card shadow-card md:grid-cols-2">
@@ -22,13 +24,8 @@ export function AuthLayout({
             </span>
             <span className="text-2xl font-bold tracking-tight">GigShield</span>
           </div>
-          <p className="text-lg font-semibold text-foreground">
-            Your Safety. Your Earnings. Our Priority.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Track every job, understand your pay, save towards your goals and stay safe — all in
-            one simple app built for gig workers.
-          </p>
+          <p className="text-lg font-semibold text-foreground">{t("auth.sideTitle")}</p>
+          <p className="text-sm text-muted-foreground">{t("auth.sideBody")}</p>
         </div>
         <div className="p-7 sm:p-10">
           <h1 className="text-2xl font-bold tracking-tight">{heading}</h1>

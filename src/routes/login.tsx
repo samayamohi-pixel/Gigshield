@@ -67,7 +67,7 @@ function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="ravi@example.com"
+            placeholder={t("auth.emailPlaceholder")}
             className="h-11 rounded-xl"
           />
         </div>
@@ -79,7 +79,7 @@ function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
+            placeholder={t("auth.passwordPlaceholder")}
             className="h-11 rounded-xl"
           />
         </div>

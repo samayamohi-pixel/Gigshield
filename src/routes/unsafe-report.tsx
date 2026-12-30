@@ -77,7 +77,7 @@ function UnsafeReportPage() {
   );
 
   // Incident report draft
-  const [issue, setIssue] = useState("Unsafe route / Poor lighting");
+  const [issue, setIssue] = useState("");
   const [incDesc, setIncDesc] = useState("");
   const [reportDraft, setReportDraft] = useState("");
 
@@ -152,9 +152,9 @@ function UnsafeReportPage() {
   const handleIncidentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const doc = await generateUnsafeReport({
-      issue,
+      issue: issue.trim() || t("unsafe.incidentDefault"),
       location: alertLoc,
-      description: incDesc || "Unsafe working condition encountered during shift.",
+      description: incDesc || t("unsafe.incidentDefault"),
       workerName,
       language,
     });
@@ -192,6 +192,12 @@ function UnsafeReportPage() {
           }
         >
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="rounded-full text-[11px]">
+                {t("unsafe.draftOnlyBadge")}
+              </Badge>
+            </div>
+
             {usingDemoContact ? (
               <div
                 role="status"
@@ -252,6 +258,7 @@ function UnsafeReportPage() {
                   id="alertNote"
                   value={alertDetails}
                   onChange={(e) => setAlertDetails(e.target.value)}
+                  placeholder={t("unsafe.placeholderNote")}
                   className="h-11 rounded-xl bg-card"
                 />
               </div>
@@ -359,7 +366,7 @@ function UnsafeReportPage() {
                 <SelectContent>
                   {TIME_OF_DAY_OPTIONS.map((tOpt) => (
                     <SelectItem key={tOpt} value={tOpt}>
-                      {tOpt}
+                      {t(`shift.${tOpt}`, tOpt)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -380,7 +387,7 @@ function UnsafeReportPage() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="size-5 text-primary" />
                 <span className="font-semibold">
-                  {safetyResult.area} · {safetyResult.timeOfDay}
+                  {safetyResult.area} · {t(`shift.${safetyResult.timeOfDay}`, safetyResult.timeOfDay)}
                 </span>
               </div>
               <Badge
@@ -400,15 +407,20 @@ function UnsafeReportPage() {
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
               {t("unsafe.inputsLine")
-                .replace("{lighting}", safetyResult.lighting)
-                .replace("{traffic}", safetyResult.traffic)
+                .replace("{lighting}", t(`safety.lighting${safetyResult.lighting}`, safetyResult.lighting))
+                .replace("{traffic}", t(`safety.traffic${safetyResult.traffic}`, safetyResult.traffic))
                 .replace("{window}", safetyResult.timeWindow)}
             </p>
-            <p className="mt-1 text-sm">{safetyResult.summary}</p>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-              {safetyResult.tips.map((tip, i) => (
-                <li key={i}>{tip}</li>
-              ))}
+              {safetyResult.timeOfDay === "Night" ? <li>{t("safety.tipNight")}</li> : null}
+              {safetyResult.timeOfDay === "Evening" ? <li>{t("safety.tipEvening")}</li> : null}
+              <li>
+                {safetyResult.riskLevel === "High"
+                  ? t("safety.tipHigh")
+                  : safetyResult.riskLevel === "Moderate"
+                    ? t("safety.tipModerate")
+                    : t("safety.tipLow")}
+              </li>
             </ul>
           </div>
         </SectionCard>
@@ -422,6 +434,7 @@ function UnsafeReportPage() {
                 id="incIssue"
                 value={issue}
                 onChange={(e) => setIssue(e.target.value)}
+                placeholder={t("unsafe.incidentDefault")}
                 className="h-11 rounded-xl"
               />
             </div>
@@ -432,6 +445,7 @@ function UnsafeReportPage() {
                 rows={3}
                 value={incDesc}
                 onChange={(e) => setIncDesc(e.target.value)}
+                placeholder={t("unsafe.placeholderDesc")}
                 className="rounded-2xl"
               />
             </div>

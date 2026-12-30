@@ -40,6 +40,7 @@ function SavingsPage() {
   const [advice, setAdvice] = useState<string>("");
   const [adviceProvider, setAdviceProvider] = useState<string>("");
   const [adviceLoading, setAdviceLoading] = useState<boolean>(true);
+  const [dataLoading, setDataLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
   const reqIdRef = useRef(0);
 
@@ -85,6 +86,7 @@ function SavingsPage() {
       setGoal(s);
       setWeeklyEarnings(weekly);
       setPeriodLabel(stats.periodLabel);
+      setDataLoading(false);
       refreshAdvice(s, weekly, language);
     });
     return () => {
@@ -117,6 +119,13 @@ function SavingsPage() {
   return (
     <AppShell title={t("savings.title")} subtitle={t("savings.subtitle")}>
       <div className="space-y-6">
+        {dataLoading ? (
+          <div className="grid gap-4 sm:grid-cols-3" aria-busy="true" aria-label={t("common.dataLoading")}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-28 animate-pulse rounded-3xl border border-border bg-card p-5 shadow-card" />
+            ))}
+          </div>
+        ) : (
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard
             label={t("savings.savedSoFar")}
@@ -145,6 +154,7 @@ function SavingsPage() {
             tone={plan.estimatedWeeksToGoal === 0 ? "success" : "default"}
           />
         </div>
+        )}
 
         <SectionCard title={goal.goal_name} description={t("savings.goalProgress")}>
           <Progress value={plan.progressPercent} className="h-4" />
@@ -183,12 +193,12 @@ function SavingsPage() {
               <Button
                 size="sm"
                 variant="outline"
-                disabled={adviceLoading}
+                disabled={adviceLoading || dataLoading}
                 onClick={() => refreshAdvice(goal, weeklyEarnings, language)}
                 className="rounded-xl bg-card"
               >
                 <RefreshCw className={`size-3.5 ${adviceLoading ? "animate-spin" : ""}`} />
-                {t("common.retry")}
+                {advice ? t("common.regenerate") : t("common.retry")}
               </Button>
             </div>
           }

@@ -67,7 +67,7 @@ function SignUpPage() {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Ravi Kumar"
+            placeholder={t("auth.namePlaceholder")}
             className="h-11 rounded-xl"
           />
         </div>
@@ -79,7 +79,7 @@ function SignUpPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="ravi@example.com"
+            placeholder={t("auth.emailPlaceholder")}
             className="h-11 rounded-xl"
           />
         </div>
@@ -92,7 +92,7 @@ function SignUpPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 6 characters"
+            placeholder={t("auth.passwordPlaceholder")}
             className="h-11 rounded-xl"
           />
         </div>

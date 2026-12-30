@@ -29,6 +29,7 @@ import {
   addJob,
   evaluateFairnessLocal,
   evaluateSafetyLocal,
+  fetchJobs,
   isDistanceBasedGig,
   toLocalDateKey,
 } from "@/lib/api";
@@ -57,18 +58,19 @@ function AddWorkPage() {
   const { t } = useLanguage();
   const [saving, setSaving] = useState(false);
 
-  // Controlled state so OCR and live fairness/safety preview stay synced
-  const [gigType, setGigType] = useState<string>("Food Delivery");
-  const [platform, setPlatform] = useState<string>("Swiggy");
-  const [role, setRole] = useState<string>("Food delivery");
-  const [hours, setHours] = useState<string>("4");
+  // Start blank for new entries to prevent accidental duplicate/example submissions
+  const [gigType, setGigType] = useState<string>("");
+  const [platform, setPlatform] = useState<string>("");
+  const [role, setRole] = useState<string>("");
+  const [hours, setHours] = useState<string>("");
   const [amount, setAmount] = useState<string>("");
-  const [distance, setDistance] = useState<string>("12");
+  const [distance, setDistance] = useState<string>("");
   const [date, setDate] = useState<string>(() => toLocalDateKey());
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("Evening");
-  const [location, setLocation] = useState<string>("Indiranagar");
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay | "">("");
+  const [location, setLocation] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [duplicateConfirmed, setDuplicateConfirmed] = useState(false);
 
   // OCR state
   const [scanning, setScanning] = useState(false);
@@ -77,15 +79,15 @@ function AddWorkPage() {
   const [previewUrl, setPreviewUrl] = useState<string>("");
 
   const fairnessPreview = useMemo(() => {
-    const pay = Number(amount) || 0;
+    const pay = Number(amount);
     const dist = Number(distance) || 0;
     const hrs = Number(hours) || 0;
-    if (pay <= 0) return null;
+    if (!gigType || amount.trim() === "" || Number.isNaN(pay) || pay < 0) return null;
     return evaluateFairnessLocal({ gig_type: gigType, distance: dist, hours_worked: hrs, payment: pay });
   }, [gigType, amount, distance, hours]);
 
   const safetyPreview = useMemo(() => {
-    if (!location.trim()) return null;
+    if (!location.trim() || !timeOfDay) return null;
     return evaluateSafetyLocal(location, timeOfDay);
   }, [location, timeOfDay]);
 
@@ -169,18 +171,30 @@ function AddWorkPage() {
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving) return;
     const errs: Record<string, string> = {};
     const payVal = amount.trim() === "" ? NaN : Number(amount);
     const distVal = distance.trim() === "" ? 0 : Number(distance);
     const hrsVal = hours.trim() === "" ? NaN : Number(hours);
 
-    if (Number.isNaN(payVal) || payVal < 0 || payVal > 500000) {
+    if (!gigType) {
+      errs["gigType"] = t("add.valGigType");
+    }
+    if (!platform) {
+      errs["platform"] = t("add.valPlatform");
+    }
+    if (!timeOfDay) {
+      errs["timeOfDay"] = t("add.valShift");
+    }
+    if (amount.trim() === "") {
+      errs["amount"] = t("add.valAmountRequired");
+    } else if (Number.isNaN(payVal) || payVal < 0 || payVal > 500000) {
       errs["amount"] = t("add.valAmount");
     }
     if (Number.isNaN(hrsVal) || hrsVal < 0.25 || hrsVal > 24) {
       errs["hours"] = t("add.valHours");
     }
-    if (isDistanceBasedGig(gigType)) {
+    if (gigType && isDistanceBasedGig(gigType)) {
       if (distance.trim() === "" || Number.isNaN(distVal) || distVal <= 0 || distVal > 2000) {
         errs["distance"] = t("add.valDistance");
       }
@@ -198,6 +212,23 @@ function AddWorkPage() {
       return;
     }
 
+    if (!duplicateConfirmed) {
+      const { jobs: existing } = await fetchJobs();
+      const dup = existing.find(
+        (j) =>
+          j.platform === platform &&
+          j.date === date &&
+          j.payment === payVal &&
+          j.distance === distVal &&
+          j.hours_worked === hrsVal,
+      );
+      if (dup) {
+        setDuplicateConfirmed(true);
+        toast.warning(t("add.duplicateWarn"));
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       const result = await addJob({
@@ -208,7 +239,7 @@ function AddWorkPage() {
         payment: payVal,
         distance: distVal,
         date,
-        time_of_day: timeOfDay,
+        time_of_day: timeOfDay as TimeOfDay,
         location,
         notes,
       });
@@ -410,35 +441,56 @@ function AddWorkPage() {
                 <Label id="gigTypeLabel" htmlFor="gigTypeSelect">
                   {t("add.gigType")}
                 </Label>
-                <Select value={gigType} onValueChange={setGigType}>
+                <Select
+                  value={gigType}
+                  onValueChange={(v) => {
+                    setGigType(v);
+                    setDuplicateConfirmed(false);
+                    if (fieldErrors["gigType"]) setFieldErrors((p) => ({ ...p, gigType: "" }));
+                  }}
+                >
                   <SelectTrigger
                     id="gigTypeSelect"
                     aria-labelledby="gigTypeLabel"
+                    aria-invalid={Boolean(fieldErrors["gigType"])}
                     className="h-12 w-full rounded-xl"
                   >
-                    <SelectValue placeholder={t("add.gigType")} />
+                    <SelectValue placeholder={t("add.selectGigType")} />
                   </SelectTrigger>
                   <SelectContent>
                     {workCategories.map((c) => (
                       <SelectItem key={c} value={c}>
-                        {c} ({isDistanceBasedGig(c) ? t("add.perKm") : t("add.perHr")})
+                        {t(`gig.${c}`, c)} ({isDistanceBasedGig(c) ? t("add.perKm") : t("add.perHr")})
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors["gigType"] ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {fieldErrors["gigType"]}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
                 <Label id="platformLabel" htmlFor="platformSelect">
                   {t("add.platform")}
                 </Label>
-                <Select value={platform} onValueChange={setPlatform}>
+                <Select
+                  value={platform}
+                  onValueChange={(v) => {
+                    setPlatform(v);
+                    setDuplicateConfirmed(false);
+                    if (fieldErrors["platform"]) setFieldErrors((p) => ({ ...p, platform: "" }));
+                  }}
+                >
                   <SelectTrigger
                     id="platformSelect"
                     aria-labelledby="platformLabel"
+                    aria-invalid={Boolean(fieldErrors["platform"])}
                     className="h-12 w-full rounded-xl"
                   >
-                    <SelectValue placeholder={t("add.platform")} />
+                    <SelectValue placeholder={t("add.selectPlatform")} />
                   </SelectTrigger>
                   <SelectContent>
                     {platforms.map((p) => (
@@ -448,6 +500,11 @@ function AddWorkPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors["platform"] ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {fieldErrors["platform"]}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
@@ -463,9 +520,10 @@ function AddWorkPage() {
                   value={amount}
                   onChange={(e) => {
                     setAmount(e.target.value);
+                    setDuplicateConfirmed(false);
                     if (fieldErrors["amount"]) setFieldErrors((p) => ({ ...p, amount: "" }));
                   }}
-                  placeholder="420"
+                  placeholder={t("add.placeholderAmount")}
                   className="h-12 rounded-xl"
                 />
                 {fieldErrors["amount"] ? (
@@ -477,7 +535,9 @@ function AddWorkPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="distance">
-                  {isDistanceBasedGig(gigType) ? t("add.distanceUsed") : t("add.distanceOpt")}
+                  {gigType && isDistanceBasedGig(gigType)
+                    ? t("add.distanceUsed")
+                    : t("add.distanceOpt")}
                 </Label>
                 <Input
                   id="distance"
@@ -485,14 +545,15 @@ function AddWorkPage() {
                   step="0.1"
                   min="0"
                   max="2000"
-                  required={isDistanceBasedGig(gigType)}
+                  required={Boolean(gigType && isDistanceBasedGig(gigType))}
                   aria-invalid={Boolean(fieldErrors["distance"])}
                   value={distance}
                   onChange={(e) => {
                     setDistance(e.target.value);
+                    setDuplicateConfirmed(false);
                     if (fieldErrors["distance"]) setFieldErrors((p) => ({ ...p, distance: "" }));
                   }}
-                  placeholder="15"
+                  placeholder={t("add.placeholderDistance")}
                   className="h-12 rounded-xl"
                 />
                 {fieldErrors["distance"] ? (
@@ -504,7 +565,7 @@ function AddWorkPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="hours">
-                  {!isDistanceBasedGig(gigType) ? t("add.hoursUsed") : t("add.hours")}
+                  {gigType && !isDistanceBasedGig(gigType) ? t("add.hoursUsed") : t("add.hours")}
                 </Label>
                 <Input
                   id="hours"
@@ -517,9 +578,10 @@ function AddWorkPage() {
                   value={hours}
                   onChange={(e) => {
                     setHours(e.target.value);
+                    setDuplicateConfirmed(false);
                     if (fieldErrors["hours"]) setFieldErrors((p) => ({ ...p, hours: "" }));
                   }}
-                  placeholder="4"
+                  placeholder={t("add.placeholderHours")}
                   className="h-12 rounded-xl"
                 />
                 {fieldErrors["hours"] ? (
@@ -539,6 +601,7 @@ function AddWorkPage() {
                   value={date}
                   onChange={(e) => {
                     setDate(e.target.value);
+                    setDuplicateConfirmed(false);
                     if (fieldErrors["date"]) setFieldErrors((p) => ({ ...p, date: "" }));
                   }}
                   className="h-12 rounded-xl"
@@ -554,22 +617,34 @@ function AddWorkPage() {
                 <Label id="timeOfDayLabel" htmlFor="timeOfDaySelect">
                   {t("add.timeOfDay")}
                 </Label>
-                <Select value={timeOfDay} onValueChange={(v) => setTimeOfDay(v as TimeOfDay)}>
+                <Select
+                  value={timeOfDay}
+                  onValueChange={(v) => {
+                    setTimeOfDay(v as TimeOfDay);
+                    if (fieldErrors["timeOfDay"]) setFieldErrors((p) => ({ ...p, timeOfDay: "" }));
+                  }}
+                >
                   <SelectTrigger
                     id="timeOfDaySelect"
                     aria-labelledby="timeOfDayLabel"
+                    aria-invalid={Boolean(fieldErrors["timeOfDay"])}
                     className="h-12 w-full rounded-xl"
                   >
-                    <SelectValue />
+                    <SelectValue placeholder={t("add.selectShift")} />
                   </SelectTrigger>
                   <SelectContent>
                     {TIME_OF_DAY_OPTIONS.map((opt) => (
                       <SelectItem key={opt} value={opt}>
-                        {opt}
+                        {t(`shift.${opt}`, opt)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors["timeOfDay"] ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {fieldErrors["timeOfDay"]}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
@@ -579,7 +654,7 @@ function AddWorkPage() {
                   list="gigshield-areas"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="e.g. Koramangala, Whitefield"
+                  placeholder={t("add.placeholderLocation")}
                   className="h-12 rounded-xl"
                 />
                 <datalist id="gigshield-areas">
@@ -595,7 +670,7 @@ function AddWorkPage() {
                   id="role"
                   value={role}
                   onChange={(e) => setRole(e.target.value)}
-                  placeholder="Food delivery, night cab shift, switchboard repair..."
+                  placeholder={t("add.placeholderRole")}
                   className="h-12 rounded-xl"
                 />
               </div>
@@ -608,7 +683,7 @@ function AddWorkPage() {
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Missing surge bonus, heavy rain, long wait at restaurant..."
+                placeholder={t("add.placeholderNotes")}
                 className="rounded-2xl"
               />
             </div>

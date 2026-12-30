@@ -51,6 +51,7 @@ function WeeklySummaryPage() {
   const [insight, setInsight] = useState("");
   const [provider, setProvider] = useState("");
   const [loading, setLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(true);
   const reqIdRef = useRef(0);
 
   const runInsights = async (_loadedJobs: GigJob[], computed: WeeklyStats, lang: string) => {
@@ -80,6 +81,7 @@ function WeeklySummaryPage() {
       setJobs(loadedJobs);
       setBenchmarks(loadedBenchmarks);
       setStats(computed);
+      setDataLoading(false);
       runInsights(loadedJobs, computed, language);
     });
     return () => {
@@ -103,7 +105,9 @@ function WeeklySummaryPage() {
             onClick={() => setRange("weekly")}
             className="rounded-full"
           >
-            {t("common.last7Days")} ({stats.periodLabel})
+            {dataLoading
+              ? t("common.last7Days")
+              : `${t("common.last7Days")} (${stats.periodLabel})`}
           </Button>
           <Button
             size="sm"
@@ -111,10 +115,19 @@ function WeeklySummaryPage() {
             onClick={() => setRange("all")}
             className="rounded-full"
           >
-            {t("common.allTime")} ({stats.allTime.totalJobs})
+            {dataLoading
+              ? t("common.allTime")
+              : t("weekly.allTimeJobs").replace("{count}", String(stats.allTime.totalJobs))}
           </Button>
         </div>
 
+        {dataLoading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" aria-label={t("common.dataLoading")}>
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-28 animate-pulse rounded-3xl border border-border bg-card p-5 shadow-card" />
+            ))}
+          </div>
+        ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label={range === "weekly" ? t("common.last7Days") : t("common.allTime")}
@@ -122,7 +135,7 @@ function WeeklySummaryPage() {
             hint={
               range === "weekly" && stats.weekOverWeekPct !== null
                 ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs ${stats.previousPeriodLabel} (${formatINR(stats.previousWeekEarnings)})`
-                : `${t("common.allTime")}: ${formatINR(stats.allTime.totalEarnings)}`
+                : t("weekly.allTimeJobs").replace("{count}", String(stats.allTime.totalJobs))
             }
             tone={
               range === "weekly" && stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0
@@ -147,6 +160,7 @@ function WeeklySummaryPage() {
             tone={activeBucket.totalShortfall > 0 ? "warning" : "default"}
           />
         </div>
+        )}
 
         <SectionCard
           title={t("dash.aiInsight")}
@@ -165,12 +179,12 @@ function WeeklySummaryPage() {
               <Button
                 size="sm"
                 variant="outline"
-                disabled={loading}
+                disabled={loading || dataLoading}
                 onClick={() => runInsights(jobs, stats, language)}
                 className="rounded-xl bg-card"
               >
                 <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-                {t("common.retry")}
+                {insight ? t("common.regenerate") : t("common.retry")}
               </Button>
             </div>
           }
@@ -189,12 +203,19 @@ function WeeklySummaryPage() {
           </div>
         </SectionCard>
 
-        <SectionCard title={t("dash.chartTitle")} description={stats.periodLabel}>
-          <EarningsChart
-            data={stats.weeklyEarnings}
-            height={260}
-            ariaLabel={`${t("dash.chartTitle")} (${stats.periodLabel})`}
-          />
+        <SectionCard
+          title={t("dash.chartTitle")}
+          description={dataLoading ? t("common.dataLoading") : stats.periodLabel}
+        >
+          {dataLoading ? (
+            <div className="h-[260px] w-full animate-pulse rounded-2xl bg-secondary" />
+          ) : (
+            <EarningsChart
+              data={stats.weeklyEarnings}
+              height={260}
+              ariaLabel={`${t("dash.chartTitle")} (${stats.periodLabel})`}
+            />
+          )}
         </SectionCard>
 
         <SectionCard
@@ -214,7 +235,7 @@ function WeeklySummaryPage() {
               <tbody className="divide-y divide-border">
                 {benchmarks.map((b) => (
                   <tr key={b.gig_type}>
-                    <td className="py-2.5 pr-4 font-medium">{b.gig_type}</td>
+                    <td className="py-2.5 pr-4 font-medium">{t(`gig.${b.gig_type}`, b.gig_type)}</td>
                     <td className="py-2.5 pr-4 text-muted-foreground">
                       ₹{b.seed_rate}/{b.unit === "per_km" ? "km" : "hr"}
                     </td>

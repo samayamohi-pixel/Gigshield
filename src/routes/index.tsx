@@ -29,6 +29,7 @@ import {
   fetchJobs,
   fetchSavings,
   getLocaleForLanguage,
+  isSampleJob,
   type DailyFatigueResult,
   type WeeklyStats,
 } from "@/lib/api";
@@ -80,6 +81,7 @@ function DashboardPage() {
   const [insightText, setInsightText] = useState<string>("");
   const [insightProvider, setInsightProvider] = useState<string>("");
   const [insightLoading, setInsightLoading] = useState<boolean>(true);
+  const [dataLoading, setDataLoading] = useState<boolean>(true);
   const [source, setSource] = useState<"backend" | "local">("local");
   const reqIdRef = useRef(0);
 
@@ -121,6 +123,7 @@ function DashboardPage() {
 
       const daily = computeDailyFatigueLocal(loadedJobs);
       setFatigue(daily);
+      setDataLoading(false);
 
       const [insightRes, checkInRes] = await Promise.all([
         generateWeeklyInsights(computed.weeklyJobs, computed, language),
@@ -173,7 +176,9 @@ function DashboardPage() {
             </Link>
           </Button>
           <Badge variant="secondary" className="rounded-full px-3 py-1 text-xs sm:ml-auto">
-            {stats.periodLabel} · {source === "backend" ? t("dash.apiConnected") : t("dash.localDemo")}
+            {dataLoading
+              ? t("common.dataLoading")
+              : `${stats.periodLabel} · ${source === "backend" ? t("dash.apiConnected") : t("dash.localDemo")}`}
           </Badge>
         </div>
 
@@ -213,6 +218,13 @@ function DashboardPage() {
         ) : null}
 
         {/* KPI cards */}
+        {dataLoading ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label={t("common.dataLoading")}>
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-28 animate-pulse rounded-3xl border border-border bg-card p-5 shadow-card" />
+            ))}
+          </div>
+        ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label={t("dash.weeklyEarnings")}
@@ -227,7 +239,7 @@ function DashboardPage() {
           />
           <StatCard
             label={t("dash.hoursWorked")}
-            value={`${stats.totalHoursWorked} hrs`}
+            value={`${stats.totalHoursWorked} ${t("common.hrs")}`}
             hint={
               fatigue
                 ? t("dash.todayHours")
@@ -258,6 +270,7 @@ function DashboardPage() {
             tone={stats.underpaidJobs > 0 ? "warning" : "success"}
           />
         </div>
+        )}
 
         {/* AI Weekly Insight */}
         <SectionCard
@@ -279,12 +292,12 @@ function DashboardPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={insightLoading}
+                disabled={insightLoading || dataLoading}
                 onClick={() => loadInsights(jobs, stats, language)}
                 className="rounded-xl bg-card"
               >
                 <RefreshCw className={`size-3.5 ${insightLoading ? "animate-spin" : ""}`} />
-                {t("common.retry")}
+                {insightText ? t("common.regenerate") : t("common.retry")}
               </Button>
               <Button asChild variant="ghost" size="sm" className="rounded-xl">
                 <Link to="/weekly-summary">
@@ -313,22 +326,36 @@ function DashboardPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <SectionCard
             title={t("dash.chartTitle")}
-            description={stats.periodLabel}
+            description={dataLoading ? t("common.dataLoading") : stats.periodLabel}
             className="lg:col-span-2"
           >
-            <EarningsChart
-              data={stats.weeklyEarnings}
-              height={240}
-              ariaLabel={`${t("dash.chartTitle")} (${stats.periodLabel})`}
-            />
+            {dataLoading ? (
+              <div className="h-[240px] w-full animate-pulse rounded-2xl bg-secondary" />
+            ) : (
+              <EarningsChart
+                data={stats.weeklyEarnings}
+                height={240}
+                ariaLabel={`${t("dash.chartTitle")} (${stats.periodLabel})`}
+              />
+            )}
           </SectionCard>
 
           <SectionCard
             title={t("dash.platformTitle")}
-            description={`${stats.periodLabel} · Total ${formatINR(stats.totalEarnings)}`}
+            description={
+              dataLoading
+                ? t("common.dataLoading")
+                : `${stats.periodLabel} · ${t("common.total")} ${formatINR(stats.totalEarnings)}`
+            }
           >
             <div className="space-y-4">
-              {platformEntries.length === 0 ? (
+              {dataLoading ? (
+                <div className="space-y-3">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="h-8 animate-pulse rounded-xl bg-secondary" />
+                  ))}
+                </div>
+              ) : platformEntries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("dash.emptyPlatforms")}</p>
               ) : (
                 platformEntries.map(([name, amount]) => {
@@ -369,7 +396,7 @@ function DashboardPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <SectionCard
             title={t("dash.recentJobs")}
-            description={`${showingText} · ${stats.periodLabel}`}
+            description={dataLoading ? t("common.dataLoading") : `${showingText} · ${stats.periodLabel}`}
             action={
               <Button asChild variant="ghost" size="sm" className="rounded-xl">
                 <Link to="/history">
@@ -379,6 +406,13 @@ function DashboardPage() {
             }
             className="lg:col-span-2"
           >
+            {dataLoading ? (
+              <div className="space-y-3">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-14 animate-pulse rounded-xl bg-secondary" />
+                ))}
+              </div>
+            ) : (
             <div className="divide-y divide-border">
               {recentPreview.map((job) => {
                 const isUnderpaid = job.status === "Possible Underpayment";
@@ -391,7 +425,7 @@ function DashboardPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-semibold">{job.platform}</p>
                         <span className="text-xs text-muted-foreground">
-                          {job.gig_type} · {job.date}
+                          {t(`gig.${job.gig_type}`, job.gig_type)} · {job.date}
                         </span>
                         <Badge
                           variant={isUnderpaid ? "destructive" : "secondary"}
@@ -400,15 +434,14 @@ function DashboardPage() {
                           {isUnderpaid ? <AlertTriangle className="mr-1 size-3" /> : null}
                           {isUnderpaid ? t("common.underpaid") : t("common.fair")}
                         </Badge>
-                        {job.isSample ? (
-                          <Badge variant="outline" className="rounded-full text-[10px]">
-                            {t("common.sample")}
-                          </Badge>
-                        ) : null}
+                        <Badge variant="outline" className="rounded-full text-[10px]">
+                          {isSampleJob(job) ? t("common.sample") : t("common.userAdded")}
+                        </Badge>
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {job.distance > 0 ? `${job.distance} km · ` : ""}
-                        {job.hours_worked} hrs · {job.location || "General Area"} ({job.time_of_day})
+                        {job.hours_worked} {t("common.hrs")} · {job.location || "General Area"} (
+                        {t(`shift.${job.time_of_day}`, job.time_of_day)})
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -441,17 +474,21 @@ function DashboardPage() {
                 );
               })}
             </div>
+            )}
           </SectionCard>
 
           <SectionCard
             title={t("dash.savingsGoal")}
-            description={savingsGoal.goal_name}
+            description={dataLoading ? t("common.dataLoading") : savingsGoal.goal_name}
             action={
               <Button asChild variant="ghost" size="sm" className="rounded-xl">
                 <Link to="/savings">{t("dash.manage")}</Link>
               </Button>
             }
           >
+            {dataLoading ? (
+              <div className="h-24 animate-pulse rounded-2xl bg-secondary" />
+            ) : (
             <div className="space-y-4">
               <div className="flex items-baseline justify-between">
                 <span className="text-2xl font-bold">{formatINR(savingsGoal.current_saved)}</span>
@@ -465,6 +502,7 @@ function DashboardPage() {
                 {t("savings.remaining").toLowerCase()}.
               </p>
             </div>
+            )}
           </SectionCard>
         </div>
       </div>

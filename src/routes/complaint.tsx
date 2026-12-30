@@ -241,7 +241,7 @@ function ComplaintPage() {
                   <SelectContent>
                     {workCategories.map((c) => (
                       <SelectItem key={c} value={c}>
-                        {c}
+                        {t(`gig.${c}`, c)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -262,7 +262,7 @@ function ComplaintPage() {
                   <SelectContent>
                     {complaintTypes.map((c) => (
                       <SelectItem key={c} value={c}>
-                        {c}
+                        {t(`issue.${c}`, c)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -335,6 +335,7 @@ function ComplaintPage() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                placeholder={t("complaint.placeholderContext")}
                 className="rounded-2xl"
               />
             </div>
@@ -345,6 +346,7 @@ function ComplaintPage() {
                 id="cNotes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
+                placeholder={t("complaint.placeholderNotes")}
                 className="h-11 rounded-xl"
               />
             </div>
@@ -407,7 +409,7 @@ function ComplaintPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{item.platform}</span>
                         <Badge variant="outline" className="rounded-full text-[11px]">
-                          {item.issueType}
+                          {t(`issue.${item.issueType}`, item.issueType)}
                         </Badge>
                         <Badge
                           variant={

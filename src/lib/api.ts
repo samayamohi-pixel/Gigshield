@@ -490,6 +490,11 @@ export function computeDailyFatigueLocal(jobs: GigJob[], date?: string): DailyFa
   };
 }
 
+export function isSampleJob(job: Pick<GigJob, "id" | "isSample">): boolean {
+  if (typeof job.isSample === "boolean") return job.isSample;
+  return job.id.startsWith("seed-") || job.id.startsWith("demo-");
+}
+
 function hydrateLocalJobs(): GigJob[] {
   if (typeof window === "undefined") {
     return initialSeedJobs.map((j) => {
@@ -507,7 +512,13 @@ function hydrateLocalJobs(): GigJob[] {
   const raw = window.localStorage.getItem(STORAGE_JOBS_KEY);
   if (raw) {
     try {
-      return JSON.parse(raw) as GigJob[];
+      const parsed = JSON.parse(raw) as GigJob[];
+      if (Array.isArray(parsed)) {
+        return parsed.map((j) => ({
+          ...j,
+          isSample: j.id.startsWith("seed-") || j.id.startsWith("demo-") ? true : Boolean(j.isSample),
+        }));
+      }
     } catch {
       // fall through
     }
@@ -596,7 +607,16 @@ export async function fetchJobs(): Promise<{
     const data = await apiFetch<{ success: boolean; jobs: GigJob[]; benchmarks: CommunityBenchmark[] }>(
       "/api/jobs",
     );
-    if (data.success) return { jobs: data.jobs, benchmarks: data.benchmarks, source: "backend" };
+    if (data.success) {
+      return {
+        jobs: data.jobs.map((j) => ({
+          ...j,
+          isSample: isSampleJob(j),
+        })),
+        benchmarks: data.benchmarks,
+        source: "backend",
+      };
+    }
   } catch {
     // fallback below
   }
@@ -707,6 +727,7 @@ export async function updateExistingJob(
           expected_payment: fairness.expectedPayment,
           safety_score: safety.score,
           status: fairness.status,
+          isSample: isSampleJob(j),
         }
       : j,
   );

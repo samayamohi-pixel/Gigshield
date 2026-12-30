@@ -263,7 +263,7 @@ function AssistantPage() {
             <Button
               type="submit"
               disabled={loading || !input.trim()}
-              aria-label="Send message"
+              aria-label={t("common.sendAria")}
               className="h-11 shrink-0 rounded-xl px-4"
             >
               <Send className="size-4" />
