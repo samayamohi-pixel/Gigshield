@@ -52,16 +52,27 @@ export function AppShell({
       const underpaid = jobs.filter((j) => j.status === "Possible Underpayment");
       if (underpaid.length > 0) {
         items.push({
-          title: `${underpaid.length} flagged underpayment${underpaid.length > 1 ? "s" : ""}`,
-          body: "Open Job History or Complaint Generator to review and draft a dispute.",
+          title: t("nav.flaggedAlertTitle").replace("{count}", String(underpaid.length)),
+          body: t("nav.flaggedAlertBody"),
           tone: "warn",
         });
       }
       const fatigue = computeDailyFatigueLocal(jobs);
-      if (fatigue.message) {
+      if (fatigue.level === "high") {
+        const msg =
+          fatigue.hoursWorked > fatigue.limitHours
+            ? t("fatigue.high")
+                .replace("{date}", fatigue.date)
+                .replace("{hours}", String(fatigue.hoursWorked))
+                .replace("{limit}", String(fatigue.limitHours))
+            : t("fatigue.streak").replace("{days}", String(fatigue.streakDays));
+        items.push({ title: t("nav.fatigueAlertTitle"), body: msg, tone: "fatigue" });
+      } else if (fatigue.level === "moderate") {
         items.push({
-          title: fatigue.isFatigued ? "Fatigue alert" : "Shift check-in",
-          body: fatigue.message,
+          title: t("nav.shiftCheckinTitle"),
+          body: t("fatigue.moderate")
+            .replace("{date}", fatigue.date)
+            .replace("{hours}", String(fatigue.hoursWorked)),
           tone: "fatigue",
         });
       }
@@ -70,7 +81,7 @@ export function AppShell({
     return () => {
       active = false;
     };
-  }, [pathname]);
+  }, [pathname, t]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -82,7 +93,7 @@ export function AppShell({
           </span>
           <div>
             <span className="block text-lg leading-none font-bold tracking-tight">GigShield</span>
-            <span className="text-[11px] text-muted-foreground">Fair Pay & Safety AI</span>
+            <span className="text-[11px] text-muted-foreground">{t("app.tagline")}</span>
           </div>
         </div>
         <nav className="flex-1 space-y-1 px-3 pb-6">
@@ -111,7 +122,7 @@ export function AppShell({
               {session ? session.name || session.email : `${profile.full_name} (Demo)`}
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              {session ? session.email : "Sample worker · browser demo mode"}
+              {session ? session.email : t("nav.demoRole")}
             </p>
           </div>
           {session ? (
@@ -138,27 +149,29 @@ export function AppShell({
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5 sm:px-8 sm:py-4">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground lg:hidden">
-                <ShieldCheck className="size-5" />
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:flex-nowrap sm:gap-3 sm:px-8 sm:py-4">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:size-9 lg:hidden">
+                <ShieldCheck className="size-4 sm:size-5" />
               </span>
               <div className="min-w-0">
-                <h1 className="truncate text-lg font-bold tracking-tight sm:text-xl">{title}</h1>
+                <h1 className="truncate text-base font-bold tracking-tight sm:text-xl">{title}</h1>
                 {subtitle ? (
-                  <p className="truncate text-xs text-muted-foreground sm:text-sm">{subtitle}</p>
+                  <p className="line-clamp-2 text-[11px] text-muted-foreground sm:truncate sm:text-sm">
+                    {subtitle}
+                  </p>
                 ) : null}
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <label className="relative flex items-center">
-                <Globe className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
+                <Globe className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground sm:size-4" />
                 <select
-                  aria-label="Language"
+                  aria-label={t("nav.languageAria")}
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as LanguageCode)}
-                  className="h-9 cursor-pointer rounded-full border border-border bg-card pr-3 pl-8 text-xs font-medium text-foreground shadow-card outline-none transition-colors hover:bg-secondary"
+                  className="h-9 max-w-[110px] cursor-pointer rounded-full border border-border bg-card pr-2 pl-7 text-xs font-medium text-foreground shadow-card outline-none transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring sm:max-w-none sm:pr-3 sm:pl-8"
                 >
                   {LANGUAGES.map((lang) => (
                     <option key={lang.code} value={lang.code}>
@@ -172,8 +185,8 @@ export function AppShell({
                 <PopoverTrigger asChild>
                   <button
                     type="button"
-                    aria-label="Notifications"
-                    className="relative flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-card transition-colors hover:text-foreground"
+                    aria-label={t("nav.notificationsAria")}
+                    className="relative flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-card transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Bell className="size-[17px]" />
                     {alerts.length > 0 ? (
@@ -181,14 +194,12 @@ export function AppShell({
                     ) : null}
                   </button>
                 </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 rounded-2xl p-3">
+                <PopoverContent align="end" className="w-[calc(100vw-2rem)] max-w-80 rounded-2xl p-3">
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Smart Alerts
+                    {t("nav.smartAlerts")}
                   </p>
                   {alerts.length === 0 ? (
-                    <p className="py-3 text-sm text-muted-foreground">
-                      All clear — no underpayment or fatigue alerts right now.
-                    </p>
+                    <p className="py-3 text-sm text-muted-foreground">{t("nav.allClear")}</p>
                   ) : (
                     <div className="space-y-2">
                       {alerts.map((a, i) => (
@@ -220,13 +231,13 @@ export function AppShell({
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: "easeOut" }}
-          className="mx-auto max-w-5xl px-4 pt-5 pb-28 sm:px-8 sm:pt-6 lg:pb-12"
+          className="mx-auto max-w-5xl overflow-x-hidden px-3 pt-4 pb-32 sm:px-8 sm:pt-6 lg:pb-12"
         >
           {!session || session.provider === "local-demo" ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-warning/30 bg-warning-soft/70 px-4 py-2 text-xs text-foreground">
               <span>{t("common.demoBanner")}</span>
               <Link to="/login" className="font-semibold text-primary hover:underline">
-                Sign in
+                {t("auth.signIn")}
               </Link>
             </div>
           ) : null}
@@ -238,8 +249,8 @@ export function AppShell({
       {pathname !== "/unsafe-report" ? (
         <Link
           to="/unsafe-report"
-          aria-label="I Feel Unsafe — Prepare Safety Alert"
-          className="fixed right-4 bottom-24 z-40 flex items-center gap-2 rounded-full bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground shadow-lg transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-destructive lg:right-6 lg:bottom-6"
+          aria-label={t("nav.sosAria")}
+          className="fixed right-3 bottom-20 z-40 flex items-center gap-1.5 rounded-full bg-destructive px-3.5 py-2.5 text-xs font-bold text-destructive-foreground shadow-lg transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-destructive sm:right-4 sm:bottom-24 sm:px-4 sm:py-3 sm:text-sm lg:right-6 lg:bottom-6"
         >
           <ShieldAlert className="size-4" />
           <span>SOS</span>

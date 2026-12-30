@@ -1,22 +1,37 @@
 /**
  * GigShield AI layer.
- * Calls the Express backend (/api/chat, /api/insights, /api/complaint, /api/fatigue,
- * /api/savings/advice, /api/unsafe) backed by Groq Llama 3.3 70B.
- * Automatically falls back to deterministic local responses if the backend isn't running.
+ * Calls /api/* backed by Groq AI with a crisp timeout.
+ * Falls back cleanly to explicit per-language deterministic responses (never labeled as AI).
  */
-import { apiFetch, evaluateFairnessLocal } from "./api";
+import { apiFetch, evaluateFairnessLocal, toLocalDateKey } from "./api";
 import type { WeeklyStats } from "./api";
 import type { GigJob } from "./mock-data";
+import {
+  ASSISTANT_WELCOME,
+  SUGGESTED_PROMPTS,
+  buildChatFallback,
+  buildComplaintFallback,
+  buildFatigueFallback,
+  buildSavingsFallback,
+  buildUnsafeAlertFallback,
+  buildUnsafeReportFallback,
+  buildWeeklyInsightFallback,
+  normalizeLang,
+} from "./ai-fallbacks";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
-export const suggestedPrompts = [
-  "Was my ₹145 payout for 22 km Swiggy fair?",
-  "What are my rights as a gig worker?",
-  "How do I raise a complaint?",
-  "How can I save more each week?",
-  "I feel unsafe on a night shift",
-];
+const AI_TIMEOUT_MS = 6000;
+
+export const suggestedPrompts = SUGGESTED_PROMPTS.en;
+
+export function getSuggestedPrompts(language = "en"): string[] {
+  return SUGGESTED_PROMPTS[normalizeLang(language)];
+}
+
+export function getAssistantWelcome(language = "en"): string {
+  return ASSISTANT_WELCOME[normalizeLang(language)];
+}
 
 export async function askAssistant(
   message: string,
@@ -24,17 +39,21 @@ export async function askAssistant(
   context: Record<string, unknown> = {},
   language = "en",
 ): Promise<{ reply: string; provider: string }> {
+  const lang = normalizeLang(language);
   try {
     const data = await apiFetch<{ success: boolean; reply: string; provider: string }>(
       "/api/chat",
       {
         method: "POST",
-        body: JSON.stringify({ message, history, context, language }),
+        body: JSON.stringify({ message, history, context, language: lang }),
       },
+      AI_TIMEOUT_MS,
     );
-    if (data.success) return { reply: data.reply, provider: data.provider };
+    if (data.success && data.provider === "groq" && data.reply) {
+      return { reply: data.reply, provider: "groq" };
+    }
   } catch {
-    // local fallback
+    // deterministic fallback below
   }
 
   const q = message.toLowerCase();
@@ -44,44 +63,71 @@ export async function askAssistant(
   if (kmMatch && payMatch) {
     const km = Number(kmMatch[1]);
     const paid = Number(payMatch[1] ?? payMatch[2]);
-    const gigType = q.includes("cab") || q.includes("uber") || q.includes("ola") ? "Cab" : "Food Delivery";
-    const result = evaluateFairnessLocal({ gig_type: gigType, distance: km, hours_worked: 0, payment: paid });
+    const gigType =
+      q.includes("cab") || q.includes("uber") || q.includes("ola") ? "Cab" : "Food Delivery";
+    const result = evaluateFairnessLocal({
+      gig_type: gigType,
+      distance: km,
+      hours_worked: 0,
+      payment: paid,
+    });
     return {
-      provider: "local-demo",
-      reply: `For a ${km} km ${gigType} trip, the fair-rate formula expects ₹${result.expectedPayment} (₹40 base + per-km rate). Compared to ₹${paid}, this is marked "${result.status}"${result.difference < 0 ? ` — ₹${Math.abs(result.difference)} below fair rate` : ""}. Keep a screenshot of your fare breakdown if you plan to raise a complaint.`,
+      provider: "local-fallback",
+      reply: buildChatFallback("fare", lang, {
+        km,
+        gigType,
+        expected: result.expectedPayment,
+        paid,
+        diff: result.difference,
+        status: result.status,
+      }),
     };
   }
-  if (q.includes("right") || q.includes("law") || q.includes("welfare")) {
-    return {
-      provider: "local-demo",
-      reply:
-        "In India, gig and platform workers are recognized under the Code on Social Security, 2020 (you can register on e-Shram). Always save trip screenshots and payout statements — if underpaid, you can complain in-app and escalate after 48 hours to your state Gig Worker Welfare Board.",
-    };
+  if (
+    q.includes("right") ||
+    q.includes("law") ||
+    q.includes("welfare") ||
+    q.includes("अधिकार") ||
+    q.includes("హక్కు") ||
+    q.includes("உரிமை") ||
+    q.includes("ಹಕ್ಕು")
+  ) {
+    return { provider: "local-fallback", reply: buildChatFallback("rights", lang) };
   }
-  if (q.includes("complain") || q.includes("dispute")) {
-    return {
-      provider: "local-demo",
-      reply:
-        "Head to Complaint Generator to draft a copy-paste message showing your exact shortfall (actual vs expected ₹). Send it to platform support and follow up after 48 hours if unresolved.",
-    };
+  if (
+    q.includes("complain") ||
+    q.includes("dispute") ||
+    q.includes("शिकायत") ||
+    q.includes("ఫిర్యాదు") ||
+    q.includes("புகார்") ||
+    q.includes("ದೂರು")
+  ) {
+    return { provider: "local-fallback", reply: buildChatFallback("complaint", lang) };
   }
-  if (q.includes("save") || q.includes("goal")) {
-    return {
-      provider: "local-demo",
-      reply:
-        "Try saving 15–20% of your peak weekend shift earnings first. Open the Savings tab to adjust your target and see your exact estimated days to goal.",
-    };
+  if (
+    q.includes("save") ||
+    q.includes("goal") ||
+    q.includes("बचत") ||
+    q.includes("పొదుపు") ||
+    q.includes("சேமி") ||
+    q.includes("ಉಳಿತಾಯ")
+  ) {
+    return { provider: "local-fallback", reply: buildChatFallback("savings", lang) };
   }
-  if (q.includes("unsafe") || q.includes("danger") || q.includes("night")) {
-    return {
-      provider: "local-demo",
-      reply:
-        "Open Unsafe Report right away and tap 'I Feel Unsafe'. It grabs your GPS coordinates and prepares a calm WhatsApp/SMS alert for your trusted contact.",
-    };
+  if (
+    q.includes("unsafe") ||
+    q.includes("danger") ||
+    q.includes("night") ||
+    q.includes("असुरक्षित") ||
+    q.includes("అసురక్షిత") ||
+    q.includes("பாதுகாப்பற்ற") ||
+    q.includes("ಅಸುರಕ್ಷಿತ")
+  ) {
+    return { provider: "local-fallback", reply: buildChatFallback("safety", lang) };
   }
   return {
-    provider: "local-demo",
-    reply: `I analyzed "${message}". Start the Express backend (npm run server) with your GROQ_API_KEY for live AI responses — meanwhile, you can log jobs, run OCR scans, check fairness, generate complaints, and test safety alerts right here!`,
+    provider: "local-fallback",
+    reply: buildChatFallback("general", lang, { message }),
   };
 }
 
@@ -90,24 +136,46 @@ export async function generateWeeklyInsights(
   stats: WeeklyStats,
   language = "en",
 ): Promise<{ text: string; provider: string }> {
+  const lang = normalizeLang(language);
+  const summaryStats = {
+    periodLabel: stats.periodLabel,
+    previousPeriodLabel: stats.previousPeriodLabel,
+    currentWeekEarnings: stats.currentWeekEarnings,
+    previousWeekEarnings: stats.previousWeekEarnings,
+    weekOverWeekPct: stats.weekOverWeekPct,
+    totalJobs: stats.totalJobs,
+    totalHoursWorked: stats.totalHoursWorked,
+    underpaidJobs: stats.underpaidJobs,
+    totalShortfall: stats.totalShortfall,
+    nightUnderpaid: stats.nightUnderpaid,
+    platformBreakdown: stats.platformBreakdown,
+  };
   try {
     const data = await apiFetch<{ success: boolean; insights: string; provider: string }>(
       "/api/insights",
-      { method: "POST", body: JSON.stringify({ jobs, language }) },
+      { method: "POST", body: JSON.stringify({ jobs, stats: summaryStats, language: lang }) },
+      AI_TIMEOUT_MS,
     );
-    if (data.success) return { text: data.insights, provider: data.provider };
+    if (data.success && data.provider === "groq" && data.insights) {
+      return { text: data.insights, provider: "groq" };
+    }
   } catch {
-    // local fallback
+    // deterministic fallback below
   }
 
   const topPlatform = Object.entries(stats.platformBreakdown).sort((a, b) => b[1] - a[1])[0];
-  const wowText =
-    stats.weekOverWeekPct !== null
-      ? ` That's ${stats.weekOverWeekPct >= 0 ? `${stats.weekOverWeekPct}% more` : `${Math.abs(stats.weekOverWeekPct)}% less`} than last week (₹${stats.currentWeekEarnings.toLocaleString("en-IN")} vs ₹${stats.previousWeekEarnings.toLocaleString("en-IN")}).`
-      : "";
   return {
-    provider: "local-demo",
-    text: `- **Last 7 days**: Earned ₹${stats.currentWeekEarnings.toLocaleString("en-IN")}${topPlatform ? `, led by ${topPlatform[0]} (₹${topPlatform[1].toLocaleString("en-IN")})` : ""}.${wowText}\n- **Fairness check**: ${stats.underpaidJobs} job(s) flagged for possible underpayment${stats.totalShortfall > 0 ? ` (₹${stats.totalShortfall} gap)` : ""}.\n- **Night-shift risk**: ${stats.nightUnderpaid > 0 ? `${stats.nightUnderpaid} underpayment(s) occurred on night shifts — double-check payout breakdowns.` : "No night-shift underpayments in the last 7 days."}`,
+    provider: "local-fallback",
+    text: buildWeeklyInsightFallback(lang, {
+      periodLabel: stats.periodLabel,
+      totalEarnings: stats.currentWeekEarnings,
+      ...(topPlatform ? { topPlatform } : {}),
+      weekOverWeekPct: stats.weekOverWeekPct,
+      previousEarnings: stats.previousWeekEarnings,
+      underpaidJobs: stats.underpaidJobs,
+      totalShortfall: stats.totalShortfall,
+      nightUnderpaid: stats.nightUnderpaid,
+    }),
   };
 }
 
@@ -124,56 +192,80 @@ export async function generateComplaint(input: {
   notes?: string;
   workerName?: string;
   language?: string;
-}): Promise<string> {
+}): Promise<{ text: string; provider: string }> {
+  const lang = normalizeLang(input.language);
   try {
-    const data = await apiFetch<{ success: boolean; message: string }>("/api/complaint", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-    if (data.success) return data.message;
+    const data = await apiFetch<{ success: boolean; message: string; provider?: string }>(
+      "/api/complaint",
+      {
+        method: "POST",
+        body: JSON.stringify({ ...input, language: lang }),
+      },
+      AI_TIMEOUT_MS,
+    );
+    if (data.success && data.provider === "groq" && data.message) {
+      return { text: data.message, provider: "groq" };
+    }
   } catch {
-    // fallback
+    // deterministic template fallback below
   }
 
-  const date = input.date || new Date().toISOString().slice(0, 10);
+  const date = input.date || toLocalDateKey();
+  const actualNum = input.actualFare !== undefined && input.actualFare !== "" ? Number(input.actualFare) : null;
+  const expectedNum =
+    input.expectedFare !== undefined && input.expectedFare !== "" ? Number(input.expectedFare) : null;
   const diff =
-    input.expectedFare && input.actualFare
-      ? Math.max(0, Number(input.expectedFare) - Number(input.actualFare))
-      : null;
+    expectedNum !== null && actualNum !== null ? Math.max(0, expectedNum - actualNum) : null;
 
   const metricLine =
     input.distance && Number(input.distance) > 0
-      ? `for a ${input.distance} km ${input.gigType || "delivery"} trip`
+      ? `${input.distance} km ${input.gigType || "delivery"}`
       : input.hoursWorked && Number(input.hoursWorked) > 0
-        ? `for ${input.hoursWorked} hour(s) of ${input.gigType || "gig"} work`
-        : `regarding ${input.type}`;
+        ? `${input.hoursWorked} hr ${input.gigType || "gig"}`
+        : input.type;
 
   const payLine =
-    input.actualFare && input.expectedFare
-      ? `I received ₹${input.actualFare} instead of the expected fair payout of ₹${input.expectedFare}${diff ? ` (a shortfall of ₹${diff})` : ""}.`
-      : input.description;
+    actualNum !== null && expectedNum !== null
+      ? `₹${actualNum} vs ₹${expectedNum}${diff ? ` (₹${diff} gap)` : ""}`
+      : input.description || input.type;
 
-  return `To ${input.platform} Support Team,
-
-I am writing regarding my job on ${date} (${metricLine}). ${payLine}${input.notes ? `\nAdditional details: ${input.notes}` : ""}
-
-Please review the job record and process the fair payment adjustment at the earliest. If there is no response within 48 hours, I will escalate this complaint to the state Gig Worker Welfare Board with supporting records.
-
-Thank you,
-${input.workerName || "Ravi Kumar"}`;
+  return {
+    provider: "local-fallback",
+    text: buildComplaintFallback(lang, {
+      platform: input.platform,
+      date,
+      metricLine,
+      payLine,
+      ...(input.notes ? { notes: input.notes } : {}),
+      workerName: input.workerName || "Gig Worker",
+    }),
+  };
 }
 
-export async function getFatigueCheckIn(hoursWorked: number, language = "en"): Promise<string> {
+export async function getFatigueCheckIn(
+  hoursWorked: number,
+  language = "en",
+): Promise<{ text: string; provider: string }> {
+  const lang = normalizeLang(language);
   try {
-    const data = await apiFetch<{ success: boolean; advice: string }>("/api/fatigue", {
-      method: "POST",
-      body: JSON.stringify({ hoursWorked, language }),
-    });
-    if (data.success) return data.advice;
+    const data = await apiFetch<{ success: boolean; advice: string; provider?: string }>(
+      "/api/fatigue",
+      {
+        method: "POST",
+        body: JSON.stringify({ hoursWorked, language: lang }),
+      },
+      AI_TIMEOUT_MS,
+    );
+    if (data.success && data.provider === "groq" && data.advice) {
+      return { text: data.advice, provider: "groq" };
+    }
   } catch {
-    // fallback
+    // deterministic fallback below
   }
-  return `You've logged ${hoursWorked} hours today — that takes real stamina. Take a 20–30 minute break, drink water, and rest before your next trip.`;
+  return {
+    provider: "local-fallback",
+    text: buildFatigueFallback(lang, hoursWorked),
+  };
 }
 
 export async function getSavingsAdvice(
@@ -183,28 +275,42 @@ export async function getSavingsAdvice(
   weeklyContribution: number,
   estimatedWeeks: number,
   language = "en",
-): Promise<string> {
+): Promise<{ text: string; provider: string }> {
+  const lang = normalizeLang(language);
   try {
-    const data = await apiFetch<{ success: boolean; advice: string }>("/api/savings/advice", {
-      method: "POST",
-      body: JSON.stringify({
-        goal,
-        current,
-        weeklyAvgEarning: weeklyEarnings,
-        weeklyContribution,
-        estimatedWeeks,
-        language,
-      }),
-    });
-    if (data.success) return data.advice;
+    const data = await apiFetch<{ success: boolean; advice: string; provider?: string }>(
+      "/api/savings/advice",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          goal,
+          current,
+          weeklyAvgEarning: weeklyEarnings,
+          weeklyContribution,
+          estimatedWeeks,
+          language: lang,
+        }),
+      },
+      AI_TIMEOUT_MS,
+    );
+    if (data.success && data.provider === "groq" && data.advice) {
+      return { text: data.advice, provider: "groq" };
+    }
   } catch {
-    // fallback
+    // deterministic fallback below
   }
   const remaining = Math.max(0, goal - current);
   const pct = goal > 0 ? Math.min(100, Math.round((current / goal) * 100)) : 0;
-  return remaining === 0
-    ? `You hit 100% of your ₹${goal.toLocaleString("en-IN")} goal! Ready to set your next milestone.`
-    : `You're ${pct}% of the way to ₹${goal.toLocaleString("en-IN")} with ₹${remaining.toLocaleString("en-IN")} remaining. Saving ₹${weeklyContribution.toLocaleString("en-IN")}/week gets you there in about ${estimatedWeeks} week(s) — set aside peak weekend earnings first.`;
+  return {
+    provider: "local-fallback",
+    text: buildSavingsFallback(lang, {
+      goal,
+      remaining,
+      pct,
+      weeklyContribution,
+      estimatedWeeks,
+    }),
+  };
 }
 
 export async function generateUnsafeAlert(input: {
@@ -218,35 +324,48 @@ export async function generateUnsafeAlert(input: {
   whatsappUrl: string;
   smsUrl: string;
   smsSent?: boolean | undefined;
+  provider: string;
 }> {
+  const lang = normalizeLang(input.language);
   try {
     const data = await apiFetch<{
       success: boolean;
       alertDraft: string;
       whatsappUrl: string;
       smsUrl: string;
+      provider?: string;
       smsDispatch?: { sent: boolean };
-    }>("/api/unsafe", { method: "POST", body: JSON.stringify(input) });
-    if (data.success) {
+    }>(
+      "/api/unsafe",
+      { method: "POST", body: JSON.stringify({ ...input, language: lang }) },
+      AI_TIMEOUT_MS,
+    );
+    if (data.success && data.alertDraft) {
       return {
         alertDraft: data.alertDraft,
         whatsappUrl: data.whatsappUrl,
         smsUrl: data.smsUrl,
         smsSent: data.smsDispatch?.sent,
+        provider: data.provider === "groq" ? "groq" : "local-fallback",
       };
     }
   } catch {
-    // fallback
+    // fallback below
   }
 
   const name = input.contactName || "there";
-  const text = `Hi ${name}, I'm feeling unsafe during a work shift right now. My current location is: ${input.location}.${input.details ? ` Note: ${input.details}.` : ""} Please check in with me and stay reachable until I confirm I'm safe.`;
+  const text = buildUnsafeAlertFallback(lang, {
+    contactName: name,
+    location: input.location,
+    ...(input.details ? { details: input.details } : {}),
+  });
   const encoded = encodeURIComponent(text);
   const cleanPhone = String(input.contactPhone || "").replace(/[^\d+]/g, "");
   return {
     alertDraft: text,
     whatsappUrl: `https://wa.me/${cleanPhone.replace(/^\+/, "")}?text=${encoded}`,
     smsUrl: `sms:${cleanPhone}?body=${encoded}`,
+    provider: "local-fallback",
   };
 }
 
@@ -255,20 +374,13 @@ export async function generateUnsafeReport(input: {
   location: string;
   description: string;
   workerName?: string;
+  language?: string;
 }): Promise<string> {
-  return `INCIDENT REPORT — ${input.issue.toUpperCase()}
-
-Location: ${input.location}
-Reported by: ${input.workerName || "Ravi Kumar"} (Gig Worker)
-Date: ${new Date().toISOString().slice(0, 10)}
-
-Summary of the incident:
-${input.description}
-
-Requested action:
-1. Immediate review of the incident by the platform safety team.
-2. Protective measures for workers assigned to this area/shift.
-3. Written confirmation of the action taken within 48 hours.
-
-This report is confidential and filed to help build a safer working community.`;
+  return buildUnsafeReportFallback(normalizeLang(input.language), {
+    issue: input.issue,
+    location: input.location,
+    description: input.description,
+    workerName: input.workerName || "Gig Worker",
+    date: toLocalDateKey(),
+  });
 }

@@ -9,7 +9,7 @@ import { EarningsChart } from "@/components/common/EarningsChart";
 import { RichText } from "@/components/common/RichText";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { computeStatsLocal, fetchJobs, type WeeklyStats } from "@/lib/api";
+import { computeStatsLocal, fetchJobs, getLocaleForLanguage, type WeeklyStats } from "@/lib/api";
 import { generateWeeklyInsights } from "@/lib/ai";
 import { formatINR, type CommunityBenchmark, type GigJob } from "@/lib/mock-data";
 import { useLanguage } from "@/lib/i18n";
@@ -76,7 +76,7 @@ function WeeklySummaryPage() {
     setProvider("");
     fetchJobs().then(({ jobs: loadedJobs, benchmarks: loadedBenchmarks }) => {
       if (!active || myId !== reqIdRef.current) return;
-      const computed = computeStatsLocal(loadedJobs);
+      const computed = computeStatsLocal(loadedJobs, new Date(), getLocaleForLanguage(language));
       setJobs(loadedJobs);
       setBenchmarks(loadedBenchmarks);
       setStats(computed);
@@ -130,17 +130,20 @@ function WeeklySummaryPage() {
                 : "primary"
             }
           />
-          <StatCard label="Avg Hourly Rate" value={`${formatINR(activeBucket.avgHourlyRate)}/hr`} />
           <StatCard
-            label="Underpayment Rate"
+            label={t("weekly.avgHourly")}
+            value={`${formatINR(activeBucket.avgHourlyRate)}/hr`}
+          />
+          <StatCard
+            label={t("weekly.underpayRate")}
             value={`${underpaymentRate}%`}
             hint={`${activeBucket.underpaidJobs} / ${activeBucket.totalJobs}`}
             tone={underpaymentRate > 0 ? "warning" : "success"}
           />
           <StatCard
-            label="Estimated Shortfall"
+            label={t("weekly.estShortfall")}
             value={formatINR(activeBucket.totalShortfall)}
-            hint={`${activeBucket.nightUnderpaid} night shift`}
+            hint={t("weekly.nightCount").replace("{count}", String(activeBucket.nightUnderpaid))}
             tone={activeBucket.totalShortfall > 0 ? "warning" : "default"}
           />
         </div>
@@ -176,7 +179,7 @@ function WeeklySummaryPage() {
             <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
               <Sparkles className="size-5" />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1" aria-live="polite">
               {loading ? (
                 <p className="text-sm text-muted-foreground">{t("dash.generatingInsight")}</p>
               ) : (
@@ -196,16 +199,16 @@ function WeeklySummaryPage() {
 
         <SectionCard
           title={t("history.benchmarkTitle")}
-          description={t("bench.disclaimer")}
+          description={`${t("bench.disclaimer")} ${t("bench.aggregationNote")}`}
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                 <tr>
-                  <th className="py-2 pr-4">Gig Type</th>
-                  <th className="py-2 pr-4">Seeded Baseline</th>
-                  <th className="py-2 pr-4">Your Logged Avg</th>
-                  <th className="py-2">Your Samples</th>
+                  <th className="py-2 pr-4">{t("bench.gigType")}</th>
+                  <th className="py-2 pr-4">{t("bench.seedBaseline")}</th>
+                  <th className="py-2 pr-4">{t("bench.yourAvg")}</th>
+                  <th className="py-2">{t("bench.yourSamples")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -218,7 +221,7 @@ function WeeklySummaryPage() {
                     <td className="py-2.5 pr-4 font-semibold text-primary">
                       {b.logged_average_rate != null
                         ? `₹${b.logged_average_rate}/${b.unit === "per_km" ? "km" : "hr"}`
-                        : "— (0 samples)"}
+                        : t("bench.noSamples")}
                     </td>
                     <td className="py-2.5 text-muted-foreground">{b.sample_count}</td>
                   </tr>

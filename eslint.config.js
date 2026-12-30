@@ -15,7 +15,19 @@ export default tseslint.config(
       "node_modules",
       "src/components/ui/**",
       "src/routeTree.gen.ts",
+      "backend/**",
+      "config/**",
+      "logic/**",
+      "services/**",
+      "utils/**",
+      "ai.js",
     ],
+  },
+  eslintPluginPrettier,
+  {
+    rules: {
+      "prettier/prettier": ["warn", { endOfLine: "auto" }],
+    },
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -47,5 +59,4 @@ export default tseslint.config(
       "prettier/prettier": ["warn", { endOfLine: "auto" }],
     },
   },
-  eslintPluginPrettier,
 );

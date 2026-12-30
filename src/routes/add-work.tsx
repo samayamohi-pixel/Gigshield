@@ -30,8 +30,13 @@ import {
   evaluateFairnessLocal,
   evaluateSafetyLocal,
   isDistanceBasedGig,
+  toLocalDateKey,
 } from "@/lib/api";
-import { scanEarningsScreenshot } from "@/lib/ocr";
+import {
+  ALLOWED_OCR_MIME_TYPES,
+  OcrValidationError,
+  scanEarningsScreenshot,
+} from "@/lib/ocr";
 import { useLanguage } from "@/lib/i18n";
 
 export const Route = createFileRoute("/add-work")({
@@ -59,10 +64,11 @@ function AddWorkPage() {
   const [hours, setHours] = useState<string>("4");
   const [amount, setAmount] = useState<string>("");
   const [distance, setDistance] = useState<string>("12");
-  const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState<string>(() => toLocalDateKey());
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("Evening");
   const [location, setLocation] = useState<string>("Indiranagar");
   const [notes, setNotes] = useState<string>("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // OCR state
   const [scanning, setScanning] = useState(false);
@@ -92,14 +98,19 @@ function AddWorkPage() {
     setOcrError("");
     setOcrSummary("");
 
-    const allowed = ["image/png", "image/jpeg", "image/webp"];
+    const allowed = ALLOWED_OCR_MIME_TYPES as readonly string[];
     if (!allowed.includes(file.type)) {
-      setOcrError("Unsupported file type. Please upload a PNG, JPG, or WebP screenshot.");
+      setOcrError(t("add.ocrInvalidType"));
+      e.target.value = "";
+      return;
+    }
+    if (file.size === 0) {
+      setOcrError(t("add.ocrEmptyFile"));
       e.target.value = "";
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setOcrError("File is larger than 10 MB. Please upload a smaller screenshot.");
+      setOcrError(t("add.ocrTooLarge"));
       e.target.value = "";
       return;
     }
@@ -115,33 +126,41 @@ function AddWorkPage() {
       const found: string[] = [];
       if (parsed.platform) {
         setPlatform(parsed.platform);
-        found.push(`Platform (${parsed.platform})`);
+        found.push(`${t("add.platform")} (${parsed.platform})`);
       }
       if (parsed.gig_type) {
         setGigType(parsed.gig_type);
-        found.push(`Gig type (${parsed.gig_type})`);
+        found.push(`${t("add.gigType")} (${parsed.gig_type})`);
       }
       if (parsed.payment !== undefined) {
         setAmount(String(parsed.payment));
-        found.push(`Fare (₹${parsed.payment})`);
+        found.push(`₹${parsed.payment}`);
       }
       if (parsed.distance !== undefined) {
         setDistance(String(parsed.distance));
-        found.push(`Distance (${parsed.distance} km)`);
+        found.push(`${parsed.distance} km`);
       }
       if (parsed.hours_worked !== undefined) {
         setHours(String(parsed.hours_worked));
-        found.push(`Hours (${parsed.hours_worked})`);
+        found.push(`${parsed.hours_worked} hr`);
       }
       if (found.length === 0) {
-        setOcrError("No fare, distance, or platform values detected. Please review and enter them manually below.");
+        setOcrError(t("add.ocrNoValues"));
       } else {
-        setOcrSummary(`Auto-filled: ${found.join(", ")}. Please review before saving.`);
-        toast.success("Screenshot scanned — verify the auto-filled values below.");
+        setOcrSummary(t("add.ocrSummary").replace("{fields}", found.join(", ")));
+        toast.success(t("add.ocrSummary").replace("{fields}", found.join(", ")));
       }
-    } catch {
-      setOcrError("Could not process screenshot with OCR in this browser. Please enter details manually.");
-      toast.error("Could not read screenshot. Enter details manually.");
+    } catch (err) {
+      if (err instanceof OcrValidationError) {
+        if (err.code === "invalid_type") setOcrError(t("add.ocrInvalidType"));
+        else if (err.code === "empty_file") setOcrError(t("add.ocrEmptyFile"));
+        else if (err.code === "too_large") setOcrError(t("add.ocrTooLarge"));
+        else if (err.code === "corrupt_image") setOcrError(t("add.ocrCorrupt"));
+        else setOcrError(t("add.ocrFailed"));
+      } else {
+        setOcrError(t("add.ocrFailed"));
+      }
+      toast.error(t("add.ocrFailed"));
     } finally {
       setScanning(false);
       e.target.value = "";
@@ -150,30 +169,44 @@ function AddWorkPage() {
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const payVal = Number(amount);
-    const distVal = Number(distance);
-    const hrsVal = Number(hours);
-    if (isNaN(payVal) || payVal < 0) {
-      toast.error("Please enter a valid payout amount (₹0 or more).");
+    const errs: Record<string, string> = {};
+    const payVal = amount.trim() === "" ? NaN : Number(amount);
+    const distVal = distance.trim() === "" ? 0 : Number(distance);
+    const hrsVal = hours.trim() === "" ? NaN : Number(hours);
+
+    if (Number.isNaN(payVal) || payVal < 0 || payVal > 500000) {
+      errs["amount"] = t("add.valAmount");
+    }
+    if (Number.isNaN(hrsVal) || hrsVal < 0.25 || hrsVal > 24) {
+      errs["hours"] = t("add.valHours");
+    }
+    if (isDistanceBasedGig(gigType)) {
+      if (distance.trim() === "" || Number.isNaN(distVal) || distVal <= 0 || distVal > 2000) {
+        errs["distance"] = t("add.valDistance");
+      }
+    } else if (Number.isNaN(distVal) || distVal < 0 || distVal > 2000) {
+      errs["distance"] = t("add.valDistanceOpt");
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      errs["date"] = t("add.valDate");
+    }
+
+    setFieldErrors(errs);
+    const firstErr = Object.values(errs)[0];
+    if (firstErr) {
+      toast.error(firstErr);
       return;
     }
-    if (isNaN(hrsVal) || hrsVal <= 0 || hrsVal > 24) {
-      toast.error("Please enter hours worked between 0.5 and 24.");
-      return;
-    }
-    if (isDistanceBasedGig(gigType) && (isNaN(distVal) || distVal <= 0)) {
-      toast.error("Distance-based gigs require distance greater than 0 km.");
-      return;
-    }
+
     setSaving(true);
     try {
       const result = await addJob({
         gig_type: gigType,
         platform,
         role: role || gigType,
-        hours_worked: Number(hours) || 0,
-        payment: Number(amount) || 0,
-        distance: Number(distance) || 0,
+        hours_worked: hrsVal,
+        payment: payVal,
+        distance: distVal,
         date,
         time_of_day: timeOfDay,
         location,
@@ -207,41 +240,46 @@ function AddWorkPage() {
     >
       <div className="space-y-6">
         {/* OCR Screenshot Scanner */}
-        <SectionCard
-          title={t("add.scanTitle")}
-          description="Upload a Swiggy, Zomato, Uber, Rapido, or Blinkit earnings screenshot to auto-fill fare, distance, and time."
-        >
+        <SectionCard title={t("add.scanTitle")} description={t("add.scanDesc")}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary/35 bg-primary-soft/50 px-5 py-4 text-sm font-semibold text-primary transition-colors hover:bg-primary-soft sm:flex-1">
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary/35 bg-primary-soft/50 px-5 py-4 text-sm font-semibold text-primary transition-colors hover:bg-primary-soft focus-within:ring-2 focus-within:ring-ring sm:flex-1">
               {scanning ? (
                 <>
-                  <Loader2 className="size-4 animate-spin" /> Scanning screenshot ({scanProgress}%)...
+                  <Loader2 className="size-4 animate-spin" />{" "}
+                  {t("add.scanning").replace("{pct}", String(scanProgress))}
                 </>
               ) : (
                 <>
-                  <Upload className="size-4" /> Upload Earnings Screenshot
+                  <Upload className="size-4" /> {t("add.uploadBtn")}
                 </>
               )}
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label={t("add.uploadBtn")}
                 onChange={handleScreenshot}
                 disabled={scanning}
-                className="hidden"
+                className="sr-only"
               />
             </label>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <ScanLine className="size-4 text-primary" />
-              Runs privately in your browser (Tesseract OCR)
+              <ScanLine className="size-4 shrink-0 text-primary" />
+              <span>{t("add.ocrPrivacy")}</span>
             </div>
           </div>
           {ocrError ? (
-            <p className="mt-3 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium text-warning">
+            <p
+              role="alert"
+              className="mt-3 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium text-warning"
+            >
               {ocrError}
             </p>
           ) : null}
           {ocrSummary ? (
-            <p className="mt-3 rounded-xl border border-success/30 bg-success-soft px-3.5 py-2.5 text-xs font-medium text-success">
+            <p
+              role="status"
+              className="mt-3 rounded-xl border border-success/30 bg-success-soft px-3.5 py-2.5 text-xs font-medium text-success"
+            >
               {ocrSummary}
             </p>
           ) : null}
@@ -249,14 +287,12 @@ function AddWorkPage() {
             <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-border bg-secondary p-3 sm:flex-row sm:items-start">
               <img
                 src={previewUrl}
-                alt="Uploaded earnings screenshot preview"
+                alt={t("add.previewTitle")}
                 className="max-h-48 w-auto rounded-xl border border-border object-contain bg-card"
               />
               <div className="flex flex-1 flex-col gap-2">
-                <p className="text-xs font-semibold">Screenshot preview attached</p>
-                <p className="text-xs text-muted-foreground">
-                  Double-check the auto-filled fare, distance, and hours below before saving.
-                </p>
+                <p className="text-xs font-semibold">{t("add.previewTitle")}</p>
+                <p className="text-xs text-muted-foreground">{t("add.previewDesc")}</p>
                 <Button
                   type="button"
                   size="sm"
@@ -266,16 +302,18 @@ function AddWorkPage() {
                     URL.revokeObjectURL(previewUrl);
                     setPreviewUrl("");
                     setOcrText("");
+                    setOcrSummary("");
+                    setOcrError("");
                   }}
                 >
-                  Clear preview
+                  {t("add.clearPreview")}
                 </Button>
               </div>
             </div>
           ) : null}
           {ocrText ? (
             <details className="mt-3 rounded-xl bg-secondary p-3 text-xs">
-              <summary className="cursor-pointer font-medium">View extracted OCR text</summary>
+              <summary className="cursor-pointer font-medium">{t("add.rawText")}</summary>
               <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap text-muted-foreground">
                 {ocrText}
               </pre>
@@ -301,7 +339,7 @@ function AddWorkPage() {
                     ) : (
                       <CheckCircle2 className="size-4 text-success" />
                     )}
-                    Live Fairness Check
+                    {t("add.liveFairness")}
                   </span>
                   <Badge
                     variant={
@@ -311,15 +349,18 @@ function AddWorkPage() {
                     }
                     className="rounded-full"
                   >
-                    {fairnessPreview.status}
+                    {fairnessPreview.status === "Possible Underpayment"
+                      ? t("common.underpaid")
+                      : t("common.fair")}
                   </Badge>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {fairnessPreview.formulaLabel}
                 </p>
                 <p className="mt-1 text-sm font-semibold">
-                  Expected: {formatINR(fairnessPreview.expectedPayment)} · Entered:{" "}
-                  {formatINR(Number(amount) || 0)}
+                  {t("add.expectedVsEntered")
+                    .replace("{expected}", formatINR(fairnessPreview.expectedPayment))
+                    .replace("{entered}", formatINR(Number(amount) || 0))}
                 </p>
               </div>
             ) : null}
@@ -329,7 +370,7 @@ function AddWorkPage() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-sm font-semibold">
                     <ShieldCheck className="size-4 text-primary" />
-                    Route Safety Heuristic
+                    {t("add.liveSafety")}
                   </span>
                   <Badge
                     variant={
@@ -341,11 +382,20 @@ function AddWorkPage() {
                     }
                     className="rounded-full"
                   >
-                    {safetyPreview.score}/100 · {safetyPreview.riskLevel} Risk
+                    {t("unsafe.scoreBadge")
+                      .replace("{score}", String(safetyPreview.score))
+                      .replace(
+                        "{risk}",
+                        safetyPreview.riskLevel === "High"
+                          ? t("common.riskHigh")
+                          : safetyPreview.riskLevel === "Moderate"
+                            ? t("common.riskModerate")
+                            : t("common.riskLow"),
+                      )}
                   </Badge>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {safetyPreview.area} ({safetyPreview.timeOfDay}) — {safetyPreview.summary}
+                  {t("unsafe.heuristicNote")}
                 </p>
               </div>
             ) : null}
@@ -354,18 +404,24 @@ function AddWorkPage() {
 
         {/* Manual Form */}
         <SectionCard title={t("add.jobDetails")}>
-          <form onSubmit={onSubmit} className="space-y-5">
+          <form onSubmit={onSubmit} noValidate className="space-y-5">
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="gigTypeSelect">{t("add.gigType")}</Label>
+                <Label id="gigTypeLabel" htmlFor="gigTypeSelect">
+                  {t("add.gigType")}
+                </Label>
                 <Select value={gigType} onValueChange={setGigType}>
-                  <SelectTrigger id="gigTypeSelect" aria-label={t("add.gigType")} className="h-12 w-full rounded-xl">
-                    <SelectValue placeholder="Select gig type" />
+                  <SelectTrigger
+                    id="gigTypeSelect"
+                    aria-labelledby="gigTypeLabel"
+                    className="h-12 w-full rounded-xl"
+                  >
+                    <SelectValue placeholder={t("add.gigType")} />
                   </SelectTrigger>
                   <SelectContent>
                     {workCategories.map((c) => (
                       <SelectItem key={c} value={c}>
-                        {c} ({isDistanceBasedGig(c) ? "per km" : "per hour"})
+                        {c} ({isDistanceBasedGig(c) ? t("add.perKm") : t("add.perHr")})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -373,10 +429,16 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="platformSelect">{t("add.platform")}</Label>
+                <Label id="platformLabel" htmlFor="platformSelect">
+                  {t("add.platform")}
+                </Label>
                 <Select value={platform} onValueChange={setPlatform}>
-                  <SelectTrigger id="platformSelect" aria-label={t("add.platform")} className="h-12 w-full rounded-xl">
-                    <SelectValue placeholder="Select platform" />
+                  <SelectTrigger
+                    id="platformSelect"
+                    aria-labelledby="platformLabel"
+                    className="h-12 w-full rounded-xl"
+                  >
+                    <SelectValue placeholder={t("add.platform")} />
                   </SelectTrigger>
                   <SelectContent>
                     {platforms.map((p) => (
@@ -393,47 +455,78 @@ function AddWorkPage() {
                 <Input
                   id="amount"
                   type="number"
+                  step="0.01"
                   min="0"
+                  max="500000"
                   required
+                  aria-invalid={Boolean(fieldErrors["amount"])}
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    if (fieldErrors["amount"]) setFieldErrors((p) => ({ ...p, amount: "" }));
+                  }}
                   placeholder="420"
                   className="h-12 rounded-xl"
                 />
+                {fieldErrors["amount"] ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {fieldErrors["amount"]}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="distance">
-                  Distance in km {isDistanceBasedGig(gigType) ? "(used for fairness)" : "(optional)"}
+                  {isDistanceBasedGig(gigType) ? t("add.distanceUsed") : t("add.distanceOpt")}
                 </Label>
                 <Input
                   id="distance"
                   type="number"
                   step="0.1"
                   min="0"
+                  max="2000"
                   required={isDistanceBasedGig(gigType)}
+                  aria-invalid={Boolean(fieldErrors["distance"])}
                   value={distance}
-                  onChange={(e) => setDistance(e.target.value)}
+                  onChange={(e) => {
+                    setDistance(e.target.value);
+                    if (fieldErrors["distance"]) setFieldErrors((p) => ({ ...p, distance: "" }));
+                  }}
                   placeholder="15"
                   className="h-12 rounded-xl"
                 />
+                {fieldErrors["distance"] ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {fieldErrors["distance"]}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="hours">
-                  Hours Worked {!isDistanceBasedGig(gigType) ? "(used for fairness)" : ""}
+                  {!isDistanceBasedGig(gigType) ? t("add.hoursUsed") : t("add.hours")}
                 </Label>
                 <Input
                   id="hours"
                   type="number"
-                  step="0.5"
-                  min="0"
+                  step="0.25"
+                  min="0.25"
+                  max="24"
                   required
+                  aria-invalid={Boolean(fieldErrors["hours"])}
                   value={hours}
-                  onChange={(e) => setHours(e.target.value)}
+                  onChange={(e) => {
+                    setHours(e.target.value);
+                    if (fieldErrors["hours"]) setFieldErrors((p) => ({ ...p, hours: "" }));
+                  }}
                   placeholder="4"
                   className="h-12 rounded-xl"
                 />
+                {fieldErrors["hours"] ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {fieldErrors["hours"]}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
@@ -442,16 +535,31 @@ function AddWorkPage() {
                   id="date"
                   type="date"
                   required
+                  aria-invalid={Boolean(fieldErrors["date"])}
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    if (fieldErrors["date"]) setFieldErrors((p) => ({ ...p, date: "" }));
+                  }}
                   className="h-12 rounded-xl"
                 />
+                {fieldErrors["date"] ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {fieldErrors["date"]}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="timeOfDaySelect">{t("add.timeOfDay")}</Label>
+                <Label id="timeOfDayLabel" htmlFor="timeOfDaySelect">
+                  {t("add.timeOfDay")}
+                </Label>
                 <Select value={timeOfDay} onValueChange={(v) => setTimeOfDay(v as TimeOfDay)}>
-                  <SelectTrigger id="timeOfDaySelect" aria-label={t("add.timeOfDay")} className="h-12 w-full rounded-xl">
+                  <SelectTrigger
+                    id="timeOfDaySelect"
+                    aria-labelledby="timeOfDayLabel"
+                    className="h-12 w-full rounded-xl"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -482,7 +590,7 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="role">Role / Description (optional)</Label>
+                <Label htmlFor="role">{t("add.role")}</Label>
                 <Input
                   id="role"
                   value={role}
@@ -506,9 +614,18 @@ function AddWorkPage() {
             </div>
 
             <Button type="submit" disabled={saving} className="h-12 w-full rounded-xl text-base">
-              {saving ? "Checking fairness & saving..." : t("add.save")}
+              {saving ? t("add.saving") : t("add.save")}
             </Button>
           </form>
+        </SectionCard>
+
+        <SectionCard title={t("fairness.howTitle")} description={t("fairness.howDesc")}>
+          <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
+            <li>{t("fairness.distanceRule")}</li>
+            <li>{t("fairness.hourlyRule")}</li>
+            <li>{t("fairness.thresholdRule")}</li>
+            <li>{t("fairness.limitsRule")}</li>
+          </ul>
         </SectionCard>
       </div>
     </AppShell>

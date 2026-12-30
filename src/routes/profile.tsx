@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { checkBackendHealth, fetchProfile, saveProfile } from "@/lib/api";
+import { checkBackendHealth, fetchProfile, resetDemoData, saveProfile } from "@/lib/api";
 import { LANGUAGES, useLanguage, type LanguageCode } from "@/lib/i18n";
 import { user as defaultProfile, type WorkerProfile } from "@/lib/mock-data";
 
@@ -50,12 +50,9 @@ function ProfilePage() {
   };
 
   return (
-    <AppShell
-      title={t("profile.title")}
-      subtitle={t("profile.subtitle")}
-    >
+    <AppShell title={t("profile.title")} subtitle={t("profile.subtitle")}>
       <div className="space-y-6">
-        <SectionCard title="Worker Details">
+        <SectionCard title={t("profile.workerDetails")}>
           <form onSubmit={handleSave} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -114,14 +111,12 @@ function ProfilePage() {
 
             <div className="border-t border-border pt-4">
               <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold">
-                <ShieldCheck className="size-4 text-primary" /> Trusted Contact (used by "I Feel Unsafe")
+                <ShieldCheck className="size-4 text-primary" /> {t("profile.trustedTitle")}
               </h3>
-              <p className="mb-3 text-xs text-muted-foreground">
-                Default entry is a sample demo contact — replace it with your real trusted contact before relying on alert drafts.
-              </p>
+              <p className="mb-3 text-xs text-muted-foreground">{t("profile.trustedWarn")}</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="tcName">Contact Name</Label>
+                  <Label htmlFor="tcName">{t("profile.contactName")}</Label>
                   <Input
                     id="tcName"
                     value={profile.trusted_contact_name}
@@ -132,7 +127,7 @@ function ProfilePage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="tcPhone">Contact Phone (WhatsApp / SMS)</Label>
+                  <Label htmlFor="tcPhone">{t("profile.contactPhone")}</Label>
                   <Input
                     id="tcPhone"
                     value={profile.trusted_contact_phone}
@@ -145,13 +140,27 @@ function ProfilePage() {
               </div>
             </div>
 
-            <Button type="submit" disabled={saving} className="h-11 rounded-xl px-6">
-              {saving ? "Saving..." : t("profile.save")}
-            </Button>
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" disabled={saving} className="h-11 rounded-xl px-6">
+                {saving ? t("profile.saving") : t("profile.save")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  resetDemoData();
+                  fetchProfile().then(setProfile);
+                  toast.success(t("profile.resetDone"));
+                }}
+                className="h-11 rounded-xl px-5"
+              >
+                {t("profile.resetDemo")}
+              </Button>
+            </div>
           </form>
         </SectionCard>
 
-        <SectionCard title={t("profile.status")} description="Live integration diagnostics">
+        <SectionCard title={t("profile.status")} description={t("profile.statusDesc")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex items-center justify-between rounded-2xl bg-secondary p-3.5">
               <span className="flex items-center gap-2 text-sm font-medium">
@@ -198,8 +207,8 @@ function ProfilePage() {
         </SectionCard>
 
         <SectionCard
-          title="Data Storage & Privacy Disclosure"
-          description="What GigShield saves and where it lives"
+          title={t("profile.storageTitle")}
+          description={t("profile.storageDesc")}
         >
           <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
             <li>

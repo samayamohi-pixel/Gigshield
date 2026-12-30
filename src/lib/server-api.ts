@@ -19,10 +19,10 @@ let cachedModel = process.env["GROQ_MODEL"] || DEFAULT_MODEL;
 
 const LANGUAGE_LABELS: Record<string, string> = {
   en: "English",
-  hi: "Hindi (Devanagari script, simple everyday wording)",
-  te: "Telugu (simple everyday wording)",
-  ta: "Tamil (simple everyday wording)",
-  kn: "Kannada (simple everyday wording)",
+  hi: "Hindi (Devanagari script only, simple everyday wording)",
+  te: "Telugu (Telugu script only, simple everyday wording)",
+  ta: "Tamil (Tamil script only, simple everyday wording)",
+  kn: "Kannada (Kannada script only, simple everyday wording)",
 };
 
 const PROMPTS = {
@@ -45,7 +45,7 @@ function isGroqReady(): boolean {
 
 function withLang(prompt: string, language = "en") {
   if (!language || language === "en") return prompt;
-  return `${prompt}\n\nIMPORTANT: Respond in ${LANGUAGE_LABELS[language] ?? language}. Keep numbers and ₹ symbols clear.`;
+  return `${prompt}\n\nIMPORTANT: Respond STRICTLY in ${LANGUAGE_LABELS[language] ?? language}. Do NOT mix words from other Indian languages. Keep numbers, dates, and ₹ symbols clear.`;
 }
 
 async function resolveFallbackModel(apiKey: string): Promise<string | null> {
@@ -154,12 +154,7 @@ export async function handleServerApiRequest(request: Request): Promise<Response
       if (!message) return json({ success: false, error: "Message missing" }, 400);
 
       if (!isGroqReady()) {
-        return json({
-          success: true,
-          provider: "fallback",
-          reply:
-            "Live Groq AI isn't configured on this deployment yet. Add GROQ_API_KEY in Vercel Environment Variables to enable real answers.",
-        });
+        return json({ success: false, error: "GROQ_API_KEY missing" }, 503);
       }
       let sys = withLang(PROMPTS.chatbot, language);
       if (context && Object.keys(context).length > 0) {
@@ -172,13 +167,18 @@ export async function handleServerApiRequest(request: Request): Promise<Response
     if (path === "/api/insights" && request.method === "POST") {
       const body = await readBody(request);
       const jobs = Array.isArray(body["jobs"]) ? body["jobs"] : [];
+      const stats = body["stats"] as Record<string, unknown> | undefined;
       const language = String(body["language"] ?? "en");
       if (!isGroqReady()) {
         return json({ success: false, error: "GROQ_API_KEY missing" }, 503);
       }
+      const sys = `${withLang(PROMPTS.weeklyInsights, language)}\n\nQuote ONLY the exact numbers, dates, and top platform from the provided summary stats. Do not invent or recalculate figures.`;
       const insights = await callGroq([
-        { role: "system", content: withLang(PROMPTS.weeklyInsights, language) },
-        { role: "user", content: `Weekly job data: ${JSON.stringify(jobs)}` },
+        { role: "system", content: sys },
+        {
+          role: "user",
+          content: `Summary stats: ${JSON.stringify(stats ?? {})}\nSelected-period jobs: ${JSON.stringify(jobs)}`,
+        },
       ]);
       return json({ success: true, insights, provider: "groq" });
     }

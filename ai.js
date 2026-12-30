@@ -14,10 +14,10 @@ let cachedModel = process.env.GROQ_MODEL || DEFAULT_MODEL;
 
 const LANGUAGE_LABELS = {
   en: 'English',
-  hi: 'Hindi (Devanagari script, simple everyday wording)',
-  te: 'Telugu (simple everyday wording)',
-  ta: 'Tamil (simple everyday wording)',
-  kn: 'Kannada (simple everyday wording)',
+  hi: 'Hindi (Devanagari script only, simple everyday wording)',
+  te: 'Telugu (Telugu script only, simple everyday wording)',
+  ta: 'Tamil (Tamil script only, simple everyday wording)',
+  kn: 'Kannada (Kannada script only, simple everyday wording)',
 };
 
 export function isGroqConfigured() {
@@ -51,7 +51,7 @@ function loadPrompt(name) {
 function withLanguage(prompt, language = 'en') {
   if (!language || language === 'en') return prompt;
   const label = LANGUAGE_LABELS[language] || language;
-  return `${prompt}\n\nIMPORTANT: Respond in ${label}. Keep numbers and ₹ currency symbols clear.`;
+  return `${prompt}\n\nIMPORTANT: Respond STRICTLY in ${label}. Do NOT mix words from other Indian languages. Keep numbers, dates, and ₹ currency symbols clear.`;
 }
 
 async function resolveFallbackModel(apiKey) {

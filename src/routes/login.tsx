@@ -47,11 +47,11 @@ function LoginPage() {
       subheading={
         isFrontendSupabaseConfigured
           ? t("auth.loginSub", "Sign in to sync your jobs, savings, and safety contacts.")
-          : "Demo mode active — enter any email to continue (configure Supabase env vars for live auth)."
+          : t("auth.loginDemoSub")
       }
       footer={
         <p className="text-center text-sm text-muted-foreground">
-          New to GigShield?{" "}
+          {t("auth.newHere")}{" "}
           <Link to="/signup" className="font-semibold text-primary hover:underline">
             {t("auth.createAccount", "Create an account")}
           </Link>
@@ -84,7 +84,7 @@ function LoginPage() {
           />
         </div>
         <Button type="submit" disabled={loading} className="h-11 w-full rounded-xl">
-          {loading ? "Signing in..." : t("auth.signIn", "Sign In")}
+          {loading ? t("auth.signingIn") : t("auth.signIn", "Sign In")}
         </Button>
       </form>
     </AuthLayout>

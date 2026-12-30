@@ -46,6 +46,21 @@ function HistoryPage() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    const payVal = Number(editing.payment);
+    const distVal = Number(editing.distance);
+    const hrsVal = Number(editing.hours_worked);
+    if (Number.isNaN(payVal) || payVal < 0 || payVal > 500000) {
+      toast.error(t("add.valAmount"));
+      return;
+    }
+    if (Number.isNaN(hrsVal) || hrsVal < 0.25 || hrsVal > 24) {
+      toast.error(t("add.valHours"));
+      return;
+    }
+    if (Number.isNaN(distVal) || distVal < 0 || distVal > 2000) {
+      toast.error(t("add.valDistanceOpt"));
+      return;
+    }
     setSavingEdit(true);
     try {
       await updateExistingJob(editing.id, {
@@ -111,17 +126,23 @@ function HistoryPage() {
               className="rounded-full"
             >
               {key === "all"
-                ? `All (${jobs.length})`
+                ? t("history.all").replace("{count}", String(jobs.length))
                 : key === "underpaid"
-                  ? `Underpaid (${jobs.filter((j) => j.status === "Possible Underpayment").length})`
-                  : `Fair (${jobs.filter((j) => j.status === "Fair").length})`}
+                  ? t("history.underpaidFilter").replace(
+                      "{count}",
+                      String(jobs.filter((j) => j.status === "Possible Underpayment").length),
+                    )
+                  : t("history.fairFilter").replace(
+                      "{count}",
+                      String(jobs.filter((j) => j.status === "Fair").length),
+                    )}
             </Button>
           ))}
           <select
-            aria-label="Filter by platform"
+            aria-label={t("history.filterPlatform")}
             value={platformFilter}
             onChange={(e) => setPlatformFilter(e.target.value)}
-            className="ml-auto h-9 rounded-full border border-border bg-card px-3 text-xs font-medium"
+            className="h-9 rounded-full border border-border bg-card px-3 text-xs font-medium sm:ml-auto"
           >
             {uniquePlatforms.map((p) => (
               <option key={p} value={p}>
@@ -131,12 +152,12 @@ function HistoryPage() {
           </select>
         </div>
 
-        <SectionCard title={`Logged Jobs (${filtered.length})`}>
+        <SectionCard title={t("history.loggedJobs").replace("{count}", String(filtered.length))}>
           {filtered.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-muted-foreground">No jobs match your filter.</p>
+              <p className="text-sm text-muted-foreground">{t("history.noMatch")}</p>
               <Button asChild className="mt-4 rounded-xl">
-                <Link to="/add-work">Add your first job</Link>
+                <Link to="/add-work">{t("history.addFirst")}</Link>
               </Button>
             </div>
           ) : (
@@ -164,7 +185,10 @@ function HistoryPage() {
                           ) : (
                             <CheckCircle2 className="mr-1 size-3" />
                           )}
-                          {job.status}
+                          {isUnderpaid ? t("common.underpaid") : t("common.fair")}
+                        </Badge>
+                        <Badge variant="outline" className="rounded-full text-[10px]">
+                          {job.isSample ? t("common.sample") : t("common.userAdded")}
                         </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -172,11 +196,11 @@ function HistoryPage() {
                         {job.distance > 0 ? `${job.distance} km · ` : ""}
                         {job.hours_worked} hrs
                         {job.safety_score !== undefined
-                          ? ` · Safety heuristic ${job.safety_score}/100`
+                          ? ` · ${t("history.safetyHeuristic").replace("{score}", String(job.safety_score))}`
                           : ""}
                       </p>
                       <p className="text-[11px] text-primary/80">
-                        Fair rate: {fairnessDetail.formulaLabel}
+                        {t("fairness.howTitle")}: {fairnessDetail.formulaLabel}
                       </p>
                       {job.notes ? (
                         <p className="text-xs italic text-muted-foreground">“{job.notes}”</p>
@@ -187,9 +211,9 @@ function HistoryPage() {
                       <div className="text-left sm:text-right">
                         <p className="text-base font-bold">{formatINR(job.payment)}</p>
                         <p className="text-[11px] text-muted-foreground">
-                          Formula: {formatINR(job.expected_payment)}
+                          {t("history.formula")}: {formatINR(job.expected_payment)}
                           {job.community_average
-                            ? ` · Community: ${formatINR(job.community_average)}`
+                            ? ` · ${t("history.refBenchmark")}: ${formatINR(job.community_average)}`
                             : ""}
                         </p>
                       </div>
@@ -207,14 +231,14 @@ function HistoryPage() {
                               hoursWorked: String(job.hours_worked || ""),
                             }}
                           >
-                            Draft Complaint
+                            {t("dash.draftComplaint")}
                           </Link>
                         </Button>
                       ) : null}
                       <Button
                         size="icon"
                         variant="ghost"
-                        aria-label="Edit job"
+                        aria-label={t("history.editAria")}
                         onClick={() => setEditing({ ...job })}
                         className="rounded-xl text-muted-foreground hover:text-primary"
                       >
@@ -223,7 +247,7 @@ function HistoryPage() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        aria-label="Delete job"
+                        aria-label={t("history.deleteAria")}
                         onClick={() => handleDelete(job.id)}
                         className="rounded-xl text-muted-foreground hover:text-destructive"
                       >
@@ -237,19 +261,28 @@ function HistoryPage() {
           )}
         </SectionCard>
 
+        <SectionCard title={t("fairness.howTitle")} description={t("fairness.howDesc")}>
+          <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
+            <li>{t("fairness.distanceRule")}</li>
+            <li>{t("fairness.hourlyRule")}</li>
+            <li>{t("fairness.thresholdRule")}</li>
+            <li>{t("fairness.limitsRule")}</li>
+          </ul>
+        </SectionCard>
+
         <SectionCard
           title={t("history.benchmarkTitle")}
-          description="No external community feed connected yet — compares seeded demo baselines with your own logged jobs."
+          description={`${t("bench.disclaimer")} ${t("bench.aggregationNote")}`}
           action={<Users className="size-5 text-primary" />}
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                 <tr>
-                  <th className="py-2 pr-4">Gig Type</th>
-                  <th className="py-2 pr-4">Seeded Baseline</th>
-                  <th className="py-2 pr-4">Your Logged Avg</th>
-                  <th className="py-2">Your Samples</th>
+                  <th className="py-2 pr-4">{t("bench.gigType")}</th>
+                  <th className="py-2 pr-4">{t("bench.seedBaseline")}</th>
+                  <th className="py-2 pr-4">{t("bench.yourAvg")}</th>
+                  <th className="py-2">{t("bench.yourSamples")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -262,7 +295,7 @@ function HistoryPage() {
                     <td className="py-2.5 pr-4 font-semibold text-primary">
                       {b.logged_average_rate != null
                         ? `₹${b.logged_average_rate}/${b.unit === "per_km" ? "km" : "hr"}`
-                        : "— (no samples)"}
+                        : t("bench.noSamples")}
                     </td>
                     <td className="py-2.5 text-muted-foreground">{b.sample_count}</td>
                   </tr>
@@ -276,7 +309,7 @@ function HistoryPage() {
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="max-w-lg rounded-3xl">
           <DialogHeader>
-            <DialogTitle>Edit Job Entry</DialogTitle>
+            <DialogTitle>{t("history.editJob")}</DialogTitle>
           </DialogHeader>
           {editing ? (
             <form onSubmit={handleSaveEdit} className="space-y-4">
@@ -394,10 +427,10 @@ function HistoryPage() {
                   onClick={() => setEditing(null)}
                   className="rounded-xl"
                 >
-                  Cancel
+                  {t("history.cancel")}
                 </Button>
                 <Button type="submit" disabled={savingEdit} className="rounded-xl">
-                  {savingEdit ? "Saving..." : "Save Changes"}
+                  {savingEdit ? t("profile.saving") : t("history.saveChanges")}
                 </Button>
               </div>
             </form>

@@ -346,11 +346,38 @@ function summarizeJobsBucket(bucket: GigJob[]): PeriodBucket {
   };
 }
 
-function formatShortDate(d: Date): string {
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+function formatShortDate(d: Date, locale = "en-IN"): string {
+  return d.toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
 
-export function computeStatsLocal(jobs: GigJob[], nowInput: Date = new Date()): WeeklyStats {
+export function getLocaleForLanguage(lang?: string): string {
+  if (lang === "hi") return "hi-IN";
+  if (lang === "te") return "te-IN";
+  if (lang === "ta") return "ta-IN";
+  if (lang === "kn") return "kn-IN";
+  return "en-IN";
+}
+
+export function isDemoTrustedContact(name?: string, phone?: string): boolean {
+  return (
+    (name ?? "").trim() === defaultProfile.trusted_contact_name &&
+    (phone ?? "").trim() === defaultProfile.trusted_contact_phone
+  );
+}
+
+export function resetDemoData(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(STORAGE_JOBS_KEY);
+  window.localStorage.removeItem(STORAGE_SAVINGS_KEY);
+  window.localStorage.removeItem(STORAGE_PROFILE_KEY);
+  window.localStorage.removeItem("gigshield_complaints_v1");
+}
+
+export function computeStatsLocal(
+  jobs: GigJob[],
+  nowInput: Date = new Date(),
+  locale = "en-IN",
+): WeeklyStats {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const end = new Date(nowInput);
   end.setHours(23, 59, 59, 999);
@@ -381,8 +408,8 @@ export function computeStatsLocal(jobs: GigJob[], nowInput: Date = new Date()): 
   for (let i = 0; i < 7; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const key = toLocalDateKey(d);
-    const weekday = d.toLocaleDateString("en-IN", { weekday: "short" });
-    const fullLabel = d.toLocaleDateString("en-IN", {
+    const weekday = d.toLocaleDateString(locale, { weekday: "short" });
+    const fullLabel = d.toLocaleDateString(locale, {
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -402,8 +429,8 @@ export function computeStatsLocal(jobs: GigJob[], nowInput: Date = new Date()): 
   const prevEnd = new Date(start.getTime() - DAY_MS);
 
   return {
-    periodLabel: `${formatShortDate(start)} – ${formatShortDate(end)}`,
-    previousPeriodLabel: `${formatShortDate(prevStart)} – ${formatShortDate(prevEnd)}`,
+    periodLabel: `${formatShortDate(start, locale)} – ${formatShortDate(end, locale)}`,
+    previousPeriodLabel: `${formatShortDate(prevStart, locale)} – ${formatShortDate(prevEnd, locale)}`,
     ...weekly,
     currentWeekEarnings: weekly.totalEarnings,
     previousWeekEarnings: previous.totalEarnings,
@@ -507,6 +534,11 @@ function saveLocalJobs(jobs: GigJob[]) {
 }
 
 import { getCurrentSessionSync } from "./auth";
+
+export function getCurrentSessionSyncSafe() {
+  const s = getCurrentSessionSync();
+  return s;
+}
 
 export async function apiFetch<T>(path: string, init?: RequestInit, timeoutMs = 8000): Promise<T> {
   const controller = new AbortController();

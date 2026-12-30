@@ -48,11 +48,11 @@ function SignUpPage() {
       subheading={
         isFrontendSupabaseConfigured
           ? t("auth.signupSub", "Track fair pay, check route safety, and protect your earnings.")
-          : "Demo mode active — create a local session or add Supabase env vars for live auth."
+          : t("auth.signupDemoSub")
       }
       footer={
         <p className="text-center text-sm text-muted-foreground">
-          Already have an account?{" "}
+          {t("auth.haveAccount")}{" "}
           <Link to="/login" className="font-semibold text-primary hover:underline">
             {t("auth.signIn", "Sign In")}
           </Link>
@@ -97,7 +97,7 @@ function SignUpPage() {
           />
         </div>
         <Button type="submit" disabled={loading} className="h-11 w-full rounded-xl">
-          {loading ? "Creating account..." : t("auth.createAccount", "Create Account")}
+          {loading ? t("auth.creating") : t("auth.createAccount", "Create Account")}
         </Button>
       </form>
     </AuthLayout>

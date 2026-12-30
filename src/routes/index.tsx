@@ -28,6 +28,7 @@ import {
   computeStatsLocal,
   fetchJobs,
   fetchSavings,
+  getLocaleForLanguage,
   type DailyFatigueResult,
   type WeeklyStats,
 } from "@/lib/api";
@@ -115,21 +116,23 @@ function DashboardPage() {
       setSource(loadedSource);
       setSavingsGoal(savedGoal);
 
-      const computed = computeStatsLocal(loadedJobs);
+      const computed = computeStatsLocal(loadedJobs, new Date(), getLocaleForLanguage(language));
       setStats(computed);
 
       const daily = computeDailyFatigueLocal(loadedJobs);
       setFatigue(daily);
 
-      const [insightRes, checkIn] = await Promise.all([
+      const [insightRes, checkInRes] = await Promise.all([
         generateWeeklyInsights(computed.weeklyJobs, computed, language),
-        daily.isFatigued ? getFatigueCheckIn(daily.hoursWorked, language) : Promise.resolve(""),
+        daily.isFatigued
+          ? getFatigueCheckIn(daily.hoursWorked, language)
+          : Promise.resolve({ text: "", provider: "" }),
       ]);
       if (!active || myId !== reqIdRef.current) return;
       setInsightText(insightRes.text);
       setInsightProvider(insightRes.provider);
       setInsightLoading(false);
-      setFatigueNote(checkIn);
+      setFatigueNote(checkInRes.text);
     }
     load();
     return () => {
@@ -169,8 +172,8 @@ function DashboardPage() {
               <Bot className="size-4" /> {t("dash.quickChat")}
             </Link>
           </Button>
-          <Badge variant="secondary" className="ml-auto rounded-full px-3 py-1 text-xs">
-            {stats.periodLabel} · {source === "backend" ? "API connected" : "Local demo mode"}
+          <Badge variant="secondary" className="rounded-full px-3 py-1 text-xs sm:ml-auto">
+            {stats.periodLabel} · {source === "backend" ? t("dash.apiConnected") : t("dash.localDemo")}
           </Badge>
         </div>
 
@@ -187,11 +190,19 @@ function DashboardPage() {
               <div>
                 <p className="font-semibold text-foreground">
                   {fatigue.hoursWorked > fatigue.limitHours
-                    ? `Burnout Check-in: ${fatigue.hoursWorked} hrs logged on ${fatigue.date}`
-                    : `Burnout Check-in: ${fatigue.streakDays}-day long shift streak`}
+                    ? t("dash.burnoutTitle")
+                        .replace("{hours}", String(fatigue.hoursWorked))
+                        .replace("{date}", fatigue.date)
+                    : t("dash.streakTitle").replace("{days}", String(fatigue.streakDays))}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {fatigueNote || fatigue.message}
+                  {fatigueNote ||
+                    (fatigue.hoursWorked > fatigue.limitHours
+                      ? t("fatigue.high")
+                          .replace("{hours}", String(fatigue.hoursWorked))
+                          .replace("{date}", fatigue.date)
+                          .replace("{limit}", String(fatigue.limitHours))
+                      : t("fatigue.streak").replace("{days}", String(fatigue.streakDays)))}
                 </p>
               </div>
             </div>
@@ -209,7 +220,7 @@ function DashboardPage() {
             hint={
               stats.weekOverWeekPct !== null
                 ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs ${stats.previousPeriodLabel} (${formatINR(stats.previousWeekEarnings)})`
-                : `Avg ${formatINR(stats.avgHourlyRate)}/hr`
+                : t("dash.avgRate").replace("{rate}", formatINR(stats.avgHourlyRate))
             }
             icon={IndianRupee}
             tone={stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0 ? "warning" : "primary"}
@@ -219,7 +230,10 @@ function DashboardPage() {
             value={`${stats.totalHoursWorked} hrs`}
             hint={
               fatigue
-                ? `Today (${fatigue.date}): ${fatigue.hoursWorked}h / ${fatigue.limitHours}h`
+                ? t("dash.todayHours")
+                    .replace("{date}", fatigue.date)
+                    .replace("{hours}", String(fatigue.hoursWorked))
+                    .replace("{limit}", String(fatigue.limitHours))
                 : undefined
             }
             icon={Clock}
@@ -228,7 +242,7 @@ function DashboardPage() {
           <StatCard
             label={t("dash.jobsCompleted")}
             value={stats.totalJobs}
-            hint={`${platformEntries.length} active platform(s)`}
+            hint={t("dash.activePlatforms").replace("{count}", String(platformEntries.length))}
             icon={Wallet}
             tone="success"
           />
@@ -237,8 +251,8 @@ function DashboardPage() {
             value={stats.underpaidJobs}
             hint={
               stats.totalShortfall > 0
-                ? `${formatINR(stats.totalShortfall)} estimated shortfall`
-                : "No shortfalls detected"
+                ? t("dash.shortfallHint").replace("{amount}", formatINR(stats.totalShortfall))
+                : t("dash.noShortfalls")
             }
             icon={FileWarning}
             tone={stats.underpaidJobs > 0 ? "warning" : "success"}
@@ -285,7 +299,7 @@ function DashboardPage() {
             <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
               <Sparkles className="size-5" />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1" aria-live="polite">
               {insightLoading ? (
                 <p className="text-sm text-muted-foreground">{t("dash.generatingInsight")}</p>
               ) : (
@@ -315,7 +329,7 @@ function DashboardPage() {
           >
             <div className="space-y-4">
               {platformEntries.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Log a job to see platform totals.</p>
+                <p className="text-sm text-muted-foreground">{t("dash.emptyPlatforms")}</p>
               ) : (
                 platformEntries.map(([name, amount]) => {
                   const meta = platforms.find((p) => p.name === name);
@@ -442,7 +456,7 @@ function DashboardPage() {
               <div className="flex items-baseline justify-between">
                 <span className="text-2xl font-bold">{formatINR(savingsGoal.current_saved)}</span>
                 <span className="text-sm text-muted-foreground">
-                  of {formatINR(savingsGoal.goal_amount)}
+                  {t("dash.ofTarget").replace("{amount}", formatINR(savingsGoal.goal_amount))}
                 </span>
               </div>
               <Progress value={savingsPct} className="h-3" />

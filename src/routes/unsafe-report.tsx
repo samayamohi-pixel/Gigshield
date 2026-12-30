@@ -1,6 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Copy, LocateFixed, MessageCircle, ShieldAlert, ShieldCheck, Smartphone } from "lucide-react";
+import {
+  AlertTriangle,
+  Copy,
+  LocateFixed,
+  MessageCircle,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/layout/AppShell";
@@ -18,9 +26,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { evaluateSafetyLocal, fetchProfile, type SafetyResult } from "@/lib/api";
+import {
+  evaluateSafetyLocal,
+  fetchProfile,
+  isDemoTrustedContact,
+  saveProfile,
+  type SafetyResult,
+} from "@/lib/api";
 import { generateUnsafeAlert, generateUnsafeReport } from "@/lib/ai";
-import { safetyAreas, TIME_OF_DAY_OPTIONS, type TimeOfDay } from "@/lib/mock-data";
+import { safetyAreas, TIME_OF_DAY_OPTIONS, type TimeOfDay, type WorkerProfile } from "@/lib/mock-data";
 import { useLanguage } from "@/lib/i18n";
 
 type UnsafeSearch = {
@@ -39,39 +53,57 @@ export const Route = createFileRoute("/unsafe-report")({
 
 function UnsafeReportPage() {
   const { t, language } = useLanguage();
+  const [profile, setProfile] = useState<WorkerProfile | null>(null);
   const [contactName, setContactName] = useState("Asha Kumar");
   const [contactPhone, setContactPhone] = useState("+91 98765 00000");
   const [workerName, setWorkerName] = useState("Ravi Kumar");
+  const [editingContact, setEditingContact] = useState(false);
 
-  // 1-tap unsafe alert
+  // Draft alert (never sent automatically)
   const [alertLoc, setAlertLoc] = useState("Whitefield, Bengaluru");
   const [alertDetails, setAlertDetails] = useState("");
   const [alertDraft, setAlertDraft] = useState("");
+  const [alertProvider, setAlertProvider] = useState("");
   const [whatsappUrl, setWhatsappUrl] = useState("");
   const [smsUrl, setSmsUrl] = useState("");
   const [locating, setLocating] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<"idle" | "granted" | "unavailable">("idle");
 
-  // Route safety checker
+  // Heuristic route safety estimator
   const [checkArea, setCheckArea] = useState("Electronic City");
   const [checkTime, setCheckTime] = useState<TimeOfDay>("Night");
   const [safetyResult, setSafetyResult] = useState<SafetyResult>(() =>
     evaluateSafetyLocal("Electronic City", "Night"),
   );
 
-  // Incident report
+  // Incident report draft
   const [issue, setIssue] = useState("Unsafe route / Poor lighting");
   const [incDesc, setIncDesc] = useState("");
   const [reportDraft, setReportDraft] = useState("");
 
-  const [gpsStatus, setGpsStatus] = useState<"idle" | "granted" | "unavailable">("idle");
-
   useEffect(() => {
     fetchProfile().then((p) => {
+      setProfile(p);
       setWorkerName(p.full_name);
-      if (p.trusted_contact_name) setContactName(p.trusted_contact_name);
-      if (p.trusted_contact_phone) setContactPhone(p.trusted_contact_phone);
+      setContactName(p.trusted_contact_name || "");
+      setContactPhone(p.trusted_contact_phone || "");
     });
   }, []);
+
+  const usingDemoContact = isDemoTrustedContact(contactName, contactPhone);
+
+  const saveContactInline = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+    const updated = await saveProfile({
+      ...profile,
+      trusted_contact_name: contactName.trim(),
+      trusted_contact_phone: contactPhone.trim(),
+    });
+    setProfile(updated);
+    setEditingContact(false);
+    toast.success(t("profile.save"));
+  };
 
   const grabGpsAndDraft = async () => {
     setLocating(true);
@@ -85,44 +117,37 @@ function UnsafeReportPage() {
         resolvedLoc = `https://maps.google.com/?q=${latitude.toFixed(5)},${longitude.toFixed(5)}`;
         setAlertLoc(resolvedLoc);
         setGpsStatus("granted");
-        toast.success("Location coordinates captured (review draft before sending).");
+        toast.success(t("unsafe.gpsObtained"));
       } else {
         setGpsStatus("unavailable");
       }
     } catch {
       setGpsStatus("unavailable");
-      toast.info("GPS permission unavailable — using the manual location text entered above.");
+      toast.info(t("unsafe.gpsDenied"));
     } finally {
       const res = await generateUnsafeAlert({
         location: resolvedLoc,
         details: alertDetails,
-        contactName,
+        contactName: contactName || "Trusted Contact",
         contactPhone,
         language,
       });
       setAlertDraft(res.alertDraft);
+      setAlertProvider(res.provider);
       setWhatsappUrl(res.whatsappUrl);
       setSmsUrl(res.smsUrl);
-      if (res.smsSent) {
-        toast.success(`Emergency SMS sent automatically to ${contactName} via Twilio!`);
-      }
       setLocating(false);
     }
   };
 
   const copyAlert = async () => {
     await navigator.clipboard.writeText(alertDraft);
-    toast.success("Alert message copied!");
+    toast.success(t("common.copied"));
   };
 
-  // Recalculate safety score automatically whenever area or shift changes
   useEffect(() => {
     setSafetyResult(evaluateSafetyLocal(checkArea, checkTime));
   }, [checkArea, checkTime]);
-
-  const handleCheckSafety = () => {
-    setSafetyResult(evaluateSafetyLocal(checkArea, checkTime));
-  };
 
   const handleIncidentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,27 +156,89 @@ function UnsafeReportPage() {
       location: alertLoc,
       description: incDesc || "Unsafe working condition encountered during shift.",
       workerName,
+      language,
     });
     setReportDraft(doc);
-    toast.success("Incident report generated.");
+    toast.success(t("unsafe.reportTitle"));
   };
 
+  const riskLabel =
+    safetyResult.riskLevel === "High"
+      ? t("common.riskHigh")
+      : safetyResult.riskLevel === "Moderate"
+        ? t("common.riskModerate")
+        : t("common.riskLow");
+
   return (
-    <AppShell
-      title={t("unsafe.title")}
-      subtitle={t("unsafe.subtitle")}
-    >
+    <AppShell title={t("unsafe.title")} subtitle={t("unsafe.subtitle")}>
       <div className="space-y-6">
-        {/* 1-Tap Emergency Alert */}
+        {/* Emergency Draft Builder */}
         <SectionCard
-          title="One-Tap Emergency Check-In"
-          description={`Prepares a calm location-sharing alert for ${contactName} (${contactPhone}).`}
+          title={t("unsafe.emergencyTitle")}
+          description={t("unsafe.emergencyDesc")
+            .replace("{name}", contactName || "—")
+            .replace("{phone}", contactPhone || "—")}
           className="border-destructive/30 bg-destructive/5"
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setEditingContact((v) => !v)}
+              className="rounded-xl bg-card"
+            >
+              {t("unsafe.editContact")}
+            </Button>
+          }
         >
           <div className="space-y-4">
+            {usingDemoContact ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-2 rounded-2xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs text-foreground"
+              >
+                <AlertTriangle className="size-4 shrink-0 text-warning" />
+                <span>{t("unsafe.demoContactWarn")}</span>
+                <Link to="/profile" className="font-semibold text-primary hover:underline">
+                  {t("nav.profile")}
+                </Link>
+              </div>
+            ) : null}
+
+            {editingContact ? (
+              <form
+                onSubmit={saveContactInline}
+                className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-3"
+              >
+                <div className="space-y-1.5">
+                  <Label htmlFor="inlineTcName">{t("profile.contactName")}</Label>
+                  <Input
+                    id="inlineTcName"
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    className="h-10 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="inlineTcPhone">{t("profile.contactPhone")}</Label>
+                  <Input
+                    id="inlineTcPhone"
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    className="h-10 rounded-xl"
+                  />
+                </div>
+                <div className="flex items-end gap-2">
+                  <Button type="submit" className="h-10 flex-1 rounded-xl">
+                    {t("profile.save")}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="alertLoc">Location / Area</Label>
+                <Label htmlFor="alertLoc">{t("unsafe.locationLabel")}</Label>
                 <Input
                   id="alertLoc"
                   value={alertLoc}
@@ -160,12 +247,11 @@ function UnsafeReportPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="alertNote">Quick Note (optional)</Label>
+                <Label htmlFor="alertNote">{t("unsafe.noteLabel")}</Label>
                 <Input
                   id="alertNote"
                   value={alertDetails}
                   onChange={(e) => setAlertDetails(e.target.value)}
-                  placeholder="Vehicle number or landmark"
                   className="h-11 rounded-xl bg-card"
                 />
               </div>
@@ -176,11 +262,11 @@ function UnsafeReportPage() {
               variant="destructive"
               onClick={grabGpsAndDraft}
               disabled={locating}
-              className="h-14 w-full rounded-2xl text-base font-bold shadow-sm"
+              className="h-14 w-full rounded-2xl text-sm font-bold shadow-sm sm:text-base"
             >
               {locating ? (
                 <>
-                  <LocateFixed className="size-5 animate-pulse" /> Capturing location & drafting alert...
+                  <LocateFixed className="size-5 animate-pulse" /> {t("unsafe.locating")}
                 </>
               ) : (
                 <>
@@ -190,32 +276,44 @@ function UnsafeReportPage() {
             </Button>
 
             {alertDraft ? (
-              <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
-                <p className="text-xs font-semibold text-muted-foreground">
-                  {t("unsafe.disclaimer")}{" "}
-                  {gpsStatus === "granted"
-                    ? "(Includes browser GPS coordinates.)"
-                    : "(Uses manual location text; GPS not captured.)"}
-                </p>
+              <div
+                aria-live="polite"
+                className="space-y-3 rounded-2xl border border-border bg-card p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {t("unsafe.disclaimer")}{" "}
+                    {gpsStatus === "granted" ? t("unsafe.gpsObtained") : t("unsafe.gpsFallback")}
+                  </p>
+                  {alertProvider ? (
+                    <Badge
+                      variant={alertProvider === "groq" ? "secondary" : "outline"}
+                      className="rounded-full text-[11px]"
+                    >
+                      {alertProvider === "groq" ? t("common.aiGenerated") : t("common.dataSummary")}
+                    </Badge>
+                  ) : null}
+                </div>
                 <p className="text-sm leading-relaxed whitespace-pre-wrap">{alertDraft}</p>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild className="rounded-xl bg-success hover:bg-success/90">
                     <a href={whatsappUrl} target="_blank" rel="noreferrer">
-                      <MessageCircle className="size-4" /> Open WhatsApp Draft
+                      <MessageCircle className="size-4" /> {t("unsafe.openWhatsapp")}
                     </a>
                   </Button>
                   <Button asChild variant="outline" className="rounded-xl">
                     <a href={smsUrl}>
-                      <Smartphone className="size-4" /> Open SMS Draft
+                      <Smartphone className="size-4" /> {t("unsafe.openSms")}
                     </a>
                   </Button>
                   <Button variant="outline" onClick={copyAlert} className="rounded-xl">
-                    <Copy className="size-4" /> Copy Alert
+                    <Copy className="size-4" /> {t("unsafe.copyAlert")}
                   </Button>
                   <Button
                     variant="ghost"
                     onClick={() => {
                       setAlertDraft("");
+                      setAlertProvider("");
                       setGpsStatus("idle");
                     }}
                     className="rounded-xl text-muted-foreground"
@@ -228,14 +326,11 @@ function UnsafeReportPage() {
           </div>
         </SectionCard>
 
-        {/* Route Safety Score Checker */}
-        <SectionCard
-          title={t("unsafe.routeChecker")}
-          description={t("unsafe.heuristicNote")}
-        >
+        {/* Heuristic Route Safety Estimator */}
+        <SectionCard title={t("unsafe.routeChecker")} description={t("unsafe.heuristicNote")}>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2">
-              <Label htmlFor="saArea">Area / Zone</Label>
+              <Label htmlFor="saArea">{t("unsafe.areaLabel")}</Label>
               <Input
                 id="saArea"
                 list="safety-zones"
@@ -250,9 +345,15 @@ function UnsafeReportPage() {
               </datalist>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="saTimeSelect">Time of Day</Label>
+              <Label id="saTimeLabel" htmlFor="saTimeSelect">
+                {t("unsafe.timeLabel")}
+              </Label>
               <Select value={checkTime} onValueChange={(v) => setCheckTime(v as TimeOfDay)}>
-                <SelectTrigger id="saTimeSelect" aria-label="Time of Day" className="h-11 rounded-xl">
+                <SelectTrigger
+                  id="saTimeSelect"
+                  aria-labelledby="saTimeLabel"
+                  className="h-11 rounded-xl"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -265,7 +366,10 @@ function UnsafeReportPage() {
               </Select>
             </div>
             <div className="flex items-end">
-              <Button onClick={handleCheckSafety} className="h-11 w-full rounded-xl">
+              <Button
+                onClick={() => setSafetyResult(evaluateSafetyLocal(checkArea, checkTime))}
+                className="h-11 w-full rounded-xl"
+              >
                 {t("unsafe.checkBtn")}
               </Button>
             </div>
@@ -287,14 +391,18 @@ function UnsafeReportPage() {
                       ? "outline"
                       : "secondary"
                 }
-                className="rounded-full text-sm px-3 py-1"
+                className="rounded-full px-3 py-1 text-sm"
               >
-                Score: {safetyResult.score}/100 ({safetyResult.riskLevel} Risk)
+                {t("unsafe.scoreBadge")
+                  .replace("{score}", String(safetyResult.score))
+                  .replace("{risk}", riskLabel)}
               </Badge>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Lighting: {safetyResult.lighting} · Traffic: {safetyResult.traffic} ·{" "}
-              {safetyResult.timeWindow}
+              {t("unsafe.inputsLine")
+                .replace("{lighting}", safetyResult.lighting)
+                .replace("{traffic}", safetyResult.traffic)
+                .replace("{window}", safetyResult.timeWindow)}
             </p>
             <p className="mt-1 text-sm">{safetyResult.summary}</p>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
@@ -305,11 +413,11 @@ function UnsafeReportPage() {
           </div>
         </SectionCard>
 
-        {/* Formal Safety Incident Report */}
+        {/* Formal Safety Incident Report Draft */}
         <SectionCard title={t("unsafe.incidentTitle")}>
           <form onSubmit={handleIncidentSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="incIssue">Incident Category</Label>
+              <Label htmlFor="incIssue">{t("unsafe.incidentCategory")}</Label>
               <Input
                 id="incIssue"
                 value={issue}
@@ -318,25 +426,24 @@ function UnsafeReportPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="incDesc">What happened?</Label>
+              <Label htmlFor="incDesc">{t("unsafe.whatHappened")}</Label>
               <Textarea
                 id="incDesc"
                 rows={3}
                 value={incDesc}
                 onChange={(e) => setIncDesc(e.target.value)}
-                placeholder="Describe harassment, unlit road, accident hazard, or unsafe pickup..."
                 className="rounded-2xl"
               />
             </div>
             <Button type="submit" variant="outline" className="h-11 rounded-xl">
-              Draft Confidential Report
+              {t("unsafe.draftReportBtn")}
             </Button>
           </form>
         </SectionCard>
 
         {reportDraft ? (
           <GeneratedDocCard
-            title="Safety Incident Report"
+            title={t("unsafe.reportTitle")}
             content={reportDraft}
             filename="gigshield-safety-report.txt"
           />
