@@ -1,9 +1,26 @@
-// Generates weekly statistics summarizing a worker's jobs using one consistent 7-day window
+// Generates weekly statistics summarizing a worker's jobs using one consistent local 7-day window
 import { roundNumber } from '../utils/helpers.js';
 import { JOB_STATUS } from '../utils/constants.js';
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function toLocalDateKey(input = new Date()) {
+  if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input)) return input;
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseLocalDate(key) {
+  if (typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  return new Date(key);
+}
 
 function formatShortDate(d) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -42,19 +59,18 @@ function summarizeBucket(bucket = []) {
 }
 
 export function generateWeeklyStats(jobs = [], nowInput = new Date()) {
-  const now = new Date(nowInput);
-  now.setHours(23, 59, 59, 999);
-  const currentStart = new Date(now.getTime() - 6 * DAY_MS);
-  currentStart.setHours(0, 0, 0, 0);
-  const prevStart = new Date(currentStart.getTime() - 7 * DAY_MS);
+  const end = new Date(nowInput);
+  end.setHours(23, 59, 59, 999);
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6, 0, 0, 0, 0);
+  const prevStart = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 7, 0, 0, 0, 0);
 
   const currentWeekJobs = [];
   const previousWeekJobs = [];
   for (const j of jobs) {
-    const d = j.date ? new Date(j.date) : null;
+    const d = j.date ? parseLocalDate(j.date) : null;
     if (!d || isNaN(d.getTime())) continue;
-    if (d >= currentStart && d <= now) currentWeekJobs.push(j);
-    else if (d >= prevStart && d < currentStart) previousWeekJobs.push(j);
+    if (d >= start && d <= end) currentWeekJobs.push(j);
+    else if (d >= prevStart && d < start) previousWeekJobs.push(j);
   }
 
   const weekly = summarizeBucket(currentWeekJobs);
@@ -66,27 +82,35 @@ export function generateWeeklyStats(jobs = [], nowInput = new Date()) {
       ? roundNumber(((weekly.earnings - previous.earnings) / previous.earnings) * 100, 1)
       : null;
 
-  const dailyMap = new Map();
-  for (const label of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
-    dailyMap.set(label, 0);
+  // Build chronological 7-day buckets matching the ACTUAL dates in [start .. end]
+  const buckets = new Map();
+  const weeklyEarnings = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const key = toLocalDateKey(d);
+    const weekday = d.toLocaleDateString('en-IN', { weekday: 'short' });
+    const fullLabel = d.toLocaleDateString('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    });
+    const entry = { date: key, day: `${weekday} ${d.getDate()}`, fullLabel, amount: 0 };
+    buckets.set(key, entry);
+    weeklyEarnings.push(entry);
   }
+
   for (const j of currentWeekJobs) {
-    const d = j.date ? new Date(j.date) : null;
-    if (!d || isNaN(d.getTime())) continue;
-    const label = DAY_LABELS[d.getDay()];
-    dailyMap.set(label, roundNumber((dailyMap.get(label) || 0) + (Number(j.payment) || 0)));
+    const key = toLocalDateKey(j.date);
+    const entry = buckets.get(key);
+    if (entry) {
+      entry.amount = roundNumber(entry.amount + (Number(j.payment) || 0));
+    }
   }
 
-  const weeklyEarnings = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => ({
-    day,
-    amount: dailyMap.get(day) || 0,
-  }));
-
-  const periodLabel = `${formatShortDate(currentStart)} – ${formatShortDate(now)}`;
-  const previousPeriodEnd = new Date(currentStart.getTime() - DAY_MS);
+  const periodLabel = `${formatShortDate(start)} – ${formatShortDate(end)}`;
+  const previousPeriodEnd = new Date(start.getTime() - DAY_MS);
   const previousPeriodLabel = `${formatShortDate(prevStart)} – ${formatShortDate(previousPeriodEnd)}`;
 
-  // Default top-level metrics all use the exact SAME 7-day window so totals always reconcile
   return {
     periodLabel,
     previousPeriodLabel,

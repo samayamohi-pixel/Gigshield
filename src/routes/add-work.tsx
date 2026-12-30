@@ -357,9 +357,9 @@ function AddWorkPage() {
           <form onSubmit={onSubmit} className="space-y-5">
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>{t("add.gigType")}</Label>
+                <Label htmlFor="gigTypeSelect">{t("add.gigType")}</Label>
                 <Select value={gigType} onValueChange={setGigType}>
-                  <SelectTrigger className="h-12 w-full rounded-xl">
+                  <SelectTrigger id="gigTypeSelect" aria-label={t("add.gigType")} className="h-12 w-full rounded-xl">
                     <SelectValue placeholder="Select gig type" />
                   </SelectTrigger>
                   <SelectContent>
@@ -373,9 +373,9 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>{t("add.platform")}</Label>
+                <Label htmlFor="platformSelect">{t("add.platform")}</Label>
                 <Select value={platform} onValueChange={setPlatform}>
-                  <SelectTrigger className="h-12 w-full rounded-xl">
+                  <SelectTrigger id="platformSelect" aria-label={t("add.platform")} className="h-12 w-full rounded-xl">
                     <SelectValue placeholder="Select platform" />
                   </SelectTrigger>
                   <SelectContent>
@@ -449,9 +449,9 @@ function AddWorkPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>{t("add.timeOfDay")}</Label>
+                <Label htmlFor="timeOfDaySelect">{t("add.timeOfDay")}</Label>
                 <Select value={timeOfDay} onValueChange={(v) => setTimeOfDay(v as TimeOfDay)}>
-                  <SelectTrigger className="h-12 w-full rounded-xl">
+                  <SelectTrigger id="timeOfDaySelect" aria-label={t("add.timeOfDay")} className="h-12 w-full rounded-xl">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

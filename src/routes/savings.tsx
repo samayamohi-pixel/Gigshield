@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { PiggyBank, Sparkles, TrendingUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { PiggyBank, RefreshCw, Sparkles, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/layout/AppShell";
@@ -8,6 +8,7 @@ import { SectionCard } from "@/components/common/SectionCard";
 import { StatCard } from "@/components/common/StatCard";
 import { RichText } from "@/components/common/RichText";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -33,34 +34,55 @@ function SavingsPage() {
   const { t, language } = useLanguage();
   const [goal, setGoal] = useState<SavingsGoal>(defaultSavings);
   const [weeklyEarnings, setWeeklyEarnings] = useState<number>(0);
-  const [periodLabel, setPeriodLabel] = useState<string>("Last 7 days");
-  const [advice, setAdvice] = useState<string>("Loading personalized savings advice...");
+  const [periodLabel, setPeriodLabel] = useState<string>(t("common.last7Days"));
+  const [advice, setAdvice] = useState<string>("");
+  const [adviceProvider, setAdviceProvider] = useState<string>("");
+  const [adviceLoading, setAdviceLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
+  const reqIdRef = useRef(0);
 
-  const refreshAdvice = async (targetGoal: SavingsGoal, weekly: number) => {
+  const refreshAdvice = async (targetGoal: SavingsGoal, weekly: number, lang: string) => {
+    const myId = ++reqIdRef.current;
+    setAdviceLoading(true);
+    setAdvice("");
+    setAdviceProvider("");
     const plan = calculateSavingsPlanLocal(targetGoal, weekly);
-    const text = await getSavingsAdvice(
-      plan.goalAmount,
-      plan.currentSaved,
-      weekly,
-      plan.weeklyContribution,
-      plan.estimatedWeeksToGoal,
-      language,
-    );
-    setAdvice(text);
+    try {
+      const text = await getSavingsAdvice(
+        plan.goalAmount,
+        plan.currentSaved,
+        weekly,
+        plan.weeklyContribution,
+        plan.estimatedWeeksToGoal,
+        lang,
+      );
+      if (myId !== reqIdRef.current) return;
+      const extraNote =
+        plan.remaining > 0 && plan.extra200WeeksSaved > 0
+          ? `\n\nAdding ₹200/week more (${formatINR(plan.weeklyContribution + 200)}/week) cuts the timeline to ${plan.extra200WeeksToGoal} week(s) — ${plan.extra200WeeksSaved} week(s) sooner.`
+          : "";
+      setAdvice(`${text}${extraNote}`);
+      setAdviceProvider("synchronized");
+    } finally {
+      if (myId === reqIdRef.current) setAdviceLoading(false);
+    }
   };
 
   useEffect(() => {
+    let active = true;
+    setAdviceLoading(true);
     Promise.all([fetchSavings(), fetchJobs()]).then(([s, { jobs }]) => {
+      if (!active) return;
       const stats = computeStatsLocal(jobs);
-      // Use strictly last-7-days earnings so tracker & AI coach agree!
       const weekly = stats.currentWeekEarnings;
       setGoal(s);
       setWeeklyEarnings(weekly);
       setPeriodLabel(stats.periodLabel);
-      refreshAdvice(s, weekly);
+      refreshAdvice(s, weekly, language);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      active = false;
+    };
   }, [language]);
 
   const plan = calculateSavingsPlanLocal(goal, weeklyEarnings);
@@ -74,7 +96,7 @@ function SavingsPage() {
     try {
       const saved = await saveSavings(next);
       setGoal(saved);
-      await refreshAdvice(saved, weeklyEarnings);
+      await refreshAdvice(saved, weeklyEarnings, language);
       toast.success("Savings goal updated!");
     } finally {
       setSaving(false);
@@ -109,7 +131,7 @@ function SavingsPage() {
                 ? "Reached!"
                 : `${plan.estimatedWeeksToGoal} week${plan.estimatedWeeksToGoal > 1 ? "s" : ""}`
             }
-            hint={`Saving ${formatINR(plan.weeklyContribution)}/week (15% of ${formatINR(weeklyEarnings)} earned ${periodLabel})`}
+            hint={`${formatINR(plan.weeklyContribution)}/week (15% of ${formatINR(weeklyEarnings)} earned ${periodLabel})`}
             tone={plan.estimatedWeeksToGoal === 0 ? "success" : "default"}
           />
         </div>
@@ -134,15 +156,38 @@ function SavingsPage() {
 
         <SectionCard
           title={t("savings.coach")}
-          description={`Synchronized with tracker: ${formatINR(plan.weeklyContribution)}/week · ${plan.estimatedWeeksToGoal} week(s)`}
+          description={`${formatINR(plan.weeklyContribution)}/week · ${plan.estimatedWeeksToGoal} week(s)`}
           className="border-primary/20 bg-primary-soft/60"
+          action={
+            <div className="flex items-center gap-2">
+              {adviceProvider ? (
+                <Badge variant="outline" className="rounded-full text-[11px]">
+                  {t("common.dataSummary")}
+                </Badge>
+              ) : null}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={adviceLoading}
+                onClick={() => refreshAdvice(goal, weeklyEarnings, language)}
+                className="rounded-xl bg-card"
+              >
+                <RefreshCw className={`size-3.5 ${adviceLoading ? "animate-spin" : ""}`} />
+                {t("common.retry")}
+              </Button>
+            </div>
+          }
         >
           <div className="flex items-start gap-3">
             <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <RichText text={advice} />
+              {adviceLoading ? (
+                <p className="text-sm text-muted-foreground">{t("savings.loadingAdvice")}</p>
+              ) : (
+                <RichText text={advice} />
+              )}
             </div>
           </div>
         </SectionCard>
@@ -191,7 +236,7 @@ function SavingsPage() {
             </div>
             <div className="flex items-end">
               <Button type="submit" disabled={saving} className="h-11 w-full rounded-xl">
-                {saving ? "Saving..." : t("savings.update")}
+                {saving ? t("common.loading") : t("savings.update")}
               </Button>
             </div>
           </form>

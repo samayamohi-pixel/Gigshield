@@ -224,9 +224,7 @@ export function AppShell({
         >
           {!session || session.provider === "local-demo" ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-warning/30 bg-warning-soft/70 px-4 py-2 text-xs text-foreground">
-              <span>
-                <strong>Demo mode:</strong> Showing sample worker data stored locally in this browser. Not a live account.
-              </span>
+              <span>{t("common.demoBanner")}</span>
               <Link to="/login" className="font-semibold text-primary hover:underline">
                 Sign in
               </Link>

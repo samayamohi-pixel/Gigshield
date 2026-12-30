@@ -192,7 +192,7 @@ function UnsafeReportPage() {
             {alertDraft ? (
               <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
                 <p className="text-xs font-semibold text-muted-foreground">
-                  Draft message — review before sending. Nothing is sent automatically.{" "}
+                  {t("unsafe.disclaimer")}{" "}
                   {gpsStatus === "granted"
                     ? "(Includes browser GPS coordinates.)"
                     : "(Uses manual location text; GPS not captured.)"}
@@ -220,7 +220,7 @@ function UnsafeReportPage() {
                     }}
                     className="rounded-xl text-muted-foreground"
                   >
-                    Cancel / Clear Draft
+                    {t("unsafe.cancelDraft")}
                   </Button>
                 </div>
               </div>
@@ -231,7 +231,7 @@ function UnsafeReportPage() {
         {/* Route Safety Score Checker */}
         <SectionCard
           title={t("unsafe.routeChecker")}
-          description="Heuristic proxy estimate based on area lighting, traffic, and shift timing — not a guarantee of safety."
+          description={t("unsafe.heuristicNote")}
         >
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2">
@@ -250,9 +250,9 @@ function UnsafeReportPage() {
               </datalist>
             </div>
             <div className="space-y-2">
-              <Label>Time of Day</Label>
+              <Label htmlFor="saTimeSelect">Time of Day</Label>
               <Select value={checkTime} onValueChange={(v) => setCheckTime(v as TimeOfDay)}>
-                <SelectTrigger className="h-11 rounded-xl">
+                <SelectTrigger id="saTimeSelect" aria-label="Time of Day" className="h-11 rounded-xl">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

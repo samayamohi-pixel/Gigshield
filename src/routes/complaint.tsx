@@ -184,9 +184,9 @@ function ComplaintPage() {
           <form onSubmit={handleGenerate} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>Platform</Label>
+                <Label htmlFor="cPlatformSelect">Platform</Label>
                 <Select value={platform} onValueChange={setPlatform}>
-                  <SelectTrigger className="h-11 rounded-xl">
+                  <SelectTrigger id="cPlatformSelect" aria-label="Platform" className="h-11 rounded-xl">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -199,9 +199,9 @@ function ComplaintPage() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Gig Type</Label>
+                <Label htmlFor="cGigTypeSelect">Gig Type</Label>
                 <Select value={gigType} onValueChange={setGigType}>
-                  <SelectTrigger className="h-11 rounded-xl">
+                  <SelectTrigger id="cGigTypeSelect" aria-label="Gig Type" className="h-11 rounded-xl">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -214,9 +214,9 @@ function ComplaintPage() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Issue Type</Label>
+                <Label htmlFor="cIssueTypeSelect">Issue Type</Label>
                 <Select value={type} onValueChange={setType}>
-                  <SelectTrigger className="h-11 rounded-xl">
+                  <SelectTrigger id="cIssueTypeSelect" aria-label="Issue Type" className="h-11 rounded-xl">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -316,7 +316,7 @@ function ComplaintPage() {
 
         {draft ? (
           <GeneratedDocCard
-            title="Complaint Draft (Not Legal Advice — Review Before Sending)"
+            title={t("complaint.disclaimer")}
             content={draft}
             filename={`gigshield-complaint-${platform.toLowerCase()}.txt`}
             actions={

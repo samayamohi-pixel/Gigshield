@@ -54,6 +54,15 @@ export type SavingsPlanResult = {
   weeklyContribution: number;
   estimatedWeeksToGoal: number;
   estimatedDaysToGoal: number;
+  extra200WeeksToGoal: number;
+  extra200WeeksSaved: number;
+};
+
+export type DailyChartBucket = {
+  date: string;
+  day: string;
+  fullLabel: string;
+  amount: number;
 };
 
 export type PeriodBucket = {
@@ -73,9 +82,28 @@ export type WeeklyStats = PeriodBucket & {
   currentWeekEarnings: number;
   previousWeekEarnings: number;
   weekOverWeekPct: number | null;
-  weeklyEarnings: { day: string; amount: number }[];
+  weeklyEarnings: DailyChartBucket[];
+  weeklyJobs: GigJob[];
   allTime: PeriodBucket;
 };
+
+export function toLocalDateKey(input: Date | string = new Date()): string {
+  if (typeof input === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input)) return input;
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function parseLocalDate(key: string): Date {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    const [y = 0, m = 1, d = 1] = key.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+  return new Date(key);
+}
 
 export type SafetyResult = {
   area: string;
@@ -124,6 +152,9 @@ export function calculateSavingsPlanLocal(
     remaining > 0 && weeklyContribution > 0
       ? Math.ceil(remaining / (weeklyContribution / 7))
       : 0;
+  const extra200WeeksToGoal =
+    remaining > 0 ? Math.ceil(remaining / (weeklyContribution + 200)) : 0;
+  const extra200WeeksSaved = Math.max(0, estimatedWeeksToGoal - extra200WeeksToGoal);
   return {
     goalAmount,
     currentSaved,
@@ -132,6 +163,8 @@ export function calculateSavingsPlanLocal(
     weeklyContribution,
     estimatedWeeksToGoal,
     estimatedDaysToGoal,
+    extra200WeeksToGoal,
+    extra200WeeksSaved,
   };
 }
 
@@ -319,19 +352,18 @@ function formatShortDate(d: Date): string {
 
 export function computeStatsLocal(jobs: GigJob[], nowInput: Date = new Date()): WeeklyStats {
   const DAY_MS = 24 * 60 * 60 * 1000;
-  const now = new Date(nowInput);
-  now.setHours(23, 59, 59, 999);
-  const currentStart = new Date(now.getTime() - 6 * DAY_MS);
-  currentStart.setHours(0, 0, 0, 0);
-  const prevStart = new Date(currentStart.getTime() - 7 * DAY_MS);
+  const end = new Date(nowInput);
+  end.setHours(23, 59, 59, 999);
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6, 0, 0, 0, 0);
+  const prevStart = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 7, 0, 0, 0, 0);
 
   const currentWeekJobs: GigJob[] = [];
   const previousWeekJobs: GigJob[] = [];
   for (const j of jobs) {
-    const d = new Date(j.date);
+    const d = parseLocalDate(j.date);
     if (isNaN(d.getTime())) continue;
-    if (d >= currentStart && d <= now) currentWeekJobs.push(j);
-    else if (d >= prevStart && d < currentStart) previousWeekJobs.push(j);
+    if (d >= start && d <= end) currentWeekJobs.push(j);
+    else if (d >= prevStart && d < start) previousWeekJobs.push(j);
   }
 
   const weekly = summarizeJobsBucket(currentWeekJobs);
@@ -343,47 +375,59 @@ export function computeStatsLocal(jobs: GigJob[], nowInput: Date = new Date()): 
       ? Math.round(((weekly.totalEarnings - previous.totalEarnings) / previous.totalEarnings) * 1000) / 10
       : null;
 
-  const dayMap: Record<string, number> = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
+  // Build chronological 7-day buckets from actual dates in [start .. end]
+  const buckets = new Map<string, DailyChartBucket>();
+  const weeklyEarnings: DailyChartBucket[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const key = toLocalDateKey(d);
+    const weekday = d.toLocaleDateString("en-IN", { weekday: "short" });
+    const fullLabel = d.toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+    const entry: DailyChartBucket = { date: key, day: `${weekday} ${d.getDate()}`, fullLabel, amount: 0 };
+    buckets.set(key, entry);
+    weeklyEarnings.push(entry);
+  }
   for (const j of currentWeekJobs) {
-    const d = new Date(j.date);
-    if (!isNaN(d.getTime())) {
-      const label = DAY_LABELS[d.getDay()] ?? "Mon";
-      dayMap[label] = Math.round((dayMap[label] ?? 0) + j.payment);
+    const key = toLocalDateKey(j.date);
+    const entry = buckets.get(key);
+    if (entry) {
+      entry.amount = Math.round(entry.amount + j.payment);
     }
   }
-  const weeklyEarnings = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
-    day,
-    amount: dayMap[day] ?? 0,
-  }));
 
-  const prevEnd = new Date(currentStart.getTime() - DAY_MS);
+  const prevEnd = new Date(start.getTime() - DAY_MS);
 
-  // Every top-level total uses the EXACT SAME 7-day window so platform totals == Weekly Earnings!
   return {
-    periodLabel: `${formatShortDate(currentStart)} – ${formatShortDate(now)}`,
+    periodLabel: `${formatShortDate(start)} – ${formatShortDate(end)}`,
     previousPeriodLabel: `${formatShortDate(prevStart)} – ${formatShortDate(prevEnd)}`,
     ...weekly,
     currentWeekEarnings: weekly.totalEarnings,
     previousWeekEarnings: previous.totalEarnings,
     weekOverWeekPct,
     weeklyEarnings,
+    weeklyJobs: currentWeekJobs.sort((a, b) => b.date.localeCompare(a.date)),
     allTime,
   };
 }
 
 export function computeDailyFatigueLocal(jobs: GigJob[], date?: string): DailyFatigueResult {
-  const target = date ?? new Date().toISOString().slice(0, 10);
+  const target = date ? toLocalDateKey(date) : toLocalDateKey(new Date());
   const byDate = new Map<string, number>();
   for (const j of jobs) {
-    const key = j.date.slice(0, 10);
+    const key = toLocalDateKey(j.date);
+    if (!key) continue;
     byDate.set(key, (byDate.get(key) ?? 0) + j.hours_worked);
   }
   const hoursWorked = Math.round((byDate.get(target) ?? 0) * 10) / 10;
 
   let streakDays = 0;
-  const cursor = new Date(target);
+  const cursor = parseLocalDate(target);
   for (let i = 0; i < 14; i++) {
-    const key = cursor.toISOString().slice(0, 10);
+    const key = toLocalDateKey(cursor);
     if ((byDate.get(key) ?? 0) >= 6) {
       streakDays++;
       cursor.setDate(cursor.getDate() - 1);
@@ -424,7 +468,13 @@ function hydrateLocalJobs(): GigJob[] {
     return initialSeedJobs.map((j) => {
       const f = evaluateFairnessLocal(j);
       const s = evaluateSafetyLocal(j.location, j.time_of_day);
-      return { ...j, expected_payment: f.expectedPayment, status: f.status, safety_score: s.score };
+      return {
+        ...j,
+        expected_payment: f.expectedPayment,
+        status: f.status,
+        safety_score: s.score,
+        isSample: true,
+      };
     });
   }
   const raw = window.localStorage.getItem(STORAGE_JOBS_KEY);
@@ -438,7 +488,13 @@ function hydrateLocalJobs(): GigJob[] {
   const seeded: GigJob[] = initialSeedJobs.map((j) => {
     const f = evaluateFairnessLocal(j);
     const s = evaluateSafetyLocal(j.location, j.time_of_day);
-    return { ...j, expected_payment: f.expectedPayment, status: f.status, safety_score: s.score };
+    return {
+      ...j,
+      expected_payment: f.expectedPayment,
+      status: f.status,
+      safety_score: s.score,
+      isSample: true,
+    };
   });
   window.localStorage.setItem(STORAGE_JOBS_KEY, JSON.stringify(seeded));
   return seeded;
@@ -452,7 +508,7 @@ function saveLocalJobs(jobs: GigJob[]) {
 
 import { getCurrentSessionSync } from "./auth";
 
-export async function apiFetch<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
+export async function apiFetch<T>(path: string, init?: RequestInit, timeoutMs = 8000): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const session = getCurrentSessionSync();
@@ -569,6 +625,7 @@ export async function addJob(input: {
     community_average: communityAverage ?? null,
     safety_score: safety.score,
     status: fairness.status,
+    isSample: false,
   };
   const updated = [job, ...jobs];
   saveLocalJobs(updated);

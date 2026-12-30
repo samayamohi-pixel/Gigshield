@@ -60,6 +60,7 @@ export type GigJob = {
   community_average?: number | null;
   safety_score?: number;
   status: "Fair" | "Possible Underpayment";
+  isSample?: boolean;
 };
 
 export type CommunityBenchmark = {
@@ -104,7 +105,10 @@ export const SEED_BENCHMARKS: CommunityBenchmark[] = [
 const daysAgo = (n: number) => {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 };
 
 export const initialSeedJobs: Omit<GigJob, "expected_payment" | "status" | "community_average" | "safety_score">[] = [

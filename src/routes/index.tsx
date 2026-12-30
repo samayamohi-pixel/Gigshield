@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   HeartPulse,
   IndianRupee,
   PlusCircle,
+  RefreshCw,
   ShieldAlert,
   Sparkles,
   Wallet,
@@ -31,7 +32,13 @@ import {
   type WeeklyStats,
 } from "@/lib/api";
 import { generateWeeklyInsights, getFatigueCheckIn } from "@/lib/ai";
-import { formatINR, platforms, savings as defaultSavings, type GigJob, type SavingsGoal } from "@/lib/mock-data";
+import {
+  formatINR,
+  platforms,
+  savings as defaultSavings,
+  type GigJob,
+  type SavingsGoal,
+} from "@/lib/mock-data";
 import { useLanguage } from "@/lib/i18n";
 
 export const Route = createFileRoute("/")({
@@ -41,49 +48,69 @@ export const Route = createFileRoute("/")({
   component: DashboardPage,
 });
 
+const EMPTY_BUCKET = {
+  totalEarnings: 0,
+  totalHoursWorked: 0,
+  totalJobs: 0,
+  underpaidJobs: 0,
+  totalShortfall: 0,
+  nightUnderpaid: 0,
+  avgHourlyRate: 0,
+  platformBreakdown: {},
+};
+
 function DashboardPage() {
   const { t, language } = useLanguage();
   const [jobs, setJobs] = useState<GigJob[]>([]);
   const [stats, setStats] = useState<WeeklyStats>({
-    periodLabel: "Last 7 days",
-    previousPeriodLabel: "Previous 7 days",
-    totalEarnings: 0,
+    periodLabel: t("common.last7Days"),
+    previousPeriodLabel: "",
+    ...EMPTY_BUCKET,
     currentWeekEarnings: 0,
     previousWeekEarnings: 0,
     weekOverWeekPct: null,
-    totalHoursWorked: 0,
-    totalJobs: 0,
-    underpaidJobs: 0,
-    totalShortfall: 0,
-    nightUnderpaid: 0,
-    avgHourlyRate: 0,
-    platformBreakdown: {},
     weeklyEarnings: [],
-    allTime: {
-      totalEarnings: 0,
-      totalHoursWorked: 0,
-      totalJobs: 0,
-      underpaidJobs: 0,
-      totalShortfall: 0,
-      nightUnderpaid: 0,
-      avgHourlyRate: 0,
-      platformBreakdown: {},
-    },
+    weeklyJobs: [],
+    allTime: EMPTY_BUCKET,
   });
   const [savingsGoal, setSavingsGoal] = useState<SavingsGoal>(defaultSavings);
   const [fatigue, setFatigue] = useState<DailyFatigueResult | null>(null);
   const [fatigueNote, setFatigueNote] = useState<string>("");
-  const [insightText, setInsightText] = useState<string>("Analyzing your weekly earnings...");
+  const [insightText, setInsightText] = useState<string>("");
+  const [insightProvider, setInsightProvider] = useState<string>("");
+  const [insightLoading, setInsightLoading] = useState<boolean>(true);
   const [source, setSource] = useState<"backend" | "local">("local");
+  const reqIdRef = useRef(0);
+
+  const loadInsights = async (loadedJobs: GigJob[], computed: WeeklyStats, lang: string) => {
+    const myId = ++reqIdRef.current;
+    setInsightLoading(true);
+    setInsightProvider("");
+    setInsightText("");
+    try {
+      const res = await generateWeeklyInsights(computed.weeklyJobs, computed, lang);
+      if (myId !== reqIdRef.current) return;
+      setInsightText(res.text);
+      setInsightProvider(res.provider);
+    } finally {
+      if (myId === reqIdRef.current) setInsightLoading(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
+    const myId = ++reqIdRef.current;
+    setInsightLoading(true);
+    setInsightText("");
+    setInsightProvider("");
+    setFatigueNote("");
+
     async function load() {
       const [{ jobs: loadedJobs, source: loadedSource }, savedGoal] = await Promise.all([
         fetchJobs(),
         fetchSavings(),
       ]);
-      if (!active) return;
+      if (!active || myId !== reqIdRef.current) return;
       setJobs(loadedJobs);
       setSource(loadedSource);
       setSavingsGoal(savedGoal);
@@ -95,11 +122,13 @@ function DashboardPage() {
       setFatigue(daily);
 
       const [insightRes, checkIn] = await Promise.all([
-        generateWeeklyInsights(loadedJobs, computed, language),
+        generateWeeklyInsights(computed.weeklyJobs, computed, language),
         daily.isFatigued ? getFatigueCheckIn(daily.hoursWorked, language) : Promise.resolve(""),
       ]);
-      if (!active) return;
+      if (!active || myId !== reqIdRef.current) return;
       setInsightText(insightRes.text);
+      setInsightProvider(insightRes.provider);
+      setInsightLoading(false);
       setFatigueNote(checkIn);
     }
     load();
@@ -115,6 +144,10 @@ function DashboardPage() {
 
   const platformEntries = Object.entries(stats.platformBreakdown).sort((a, b) => b[1] - a[1]);
   const maxPlatformVal = platformEntries[0]?.[1] ?? 1;
+  const recentPreview = stats.weeklyJobs.slice(0, 5);
+  const showingText = t("dash.showingJobs")
+    .replace("{shown}", String(recentPreview.length))
+    .replace("{total}", String(stats.weeklyJobs.length));
 
   return (
     <AppShell title={t("dash.title")} subtitle={t("dash.subtitle")}>
@@ -143,14 +176,19 @@ function DashboardPage() {
 
         {/* Fatigue Check-in Banner */}
         {fatigue && fatigue.isFatigued ? (
-          <div className="flex flex-col gap-3 rounded-3xl border border-warning/30 bg-warning-soft p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            role="status"
+            className="flex flex-col gap-3 rounded-3xl border border-warning/30 bg-warning-soft p-5 sm:flex-row sm:items-center sm:justify-between"
+          >
             <div className="flex items-start gap-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-warning/15 text-warning">
                 <HeartPulse className="size-5" />
               </span>
               <div>
                 <p className="font-semibold text-foreground">
-                  Burnout Check-in: {fatigue.hoursWorked} hrs logged today
+                  {fatigue.hoursWorked > fatigue.limitHours
+                    ? `Burnout Check-in: ${fatigue.hoursWorked} hrs logged on ${fatigue.date}`
+                    : `Burnout Check-in: ${fatigue.streakDays}-day long shift streak`}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {fatigueNote || fatigue.message}
@@ -158,7 +196,7 @@ function DashboardPage() {
               </div>
             </div>
             <Button asChild variant="outline" className="shrink-0 rounded-xl bg-card">
-              <Link to="/assistant">Talk to AI</Link>
+              <Link to="/assistant">{t("dash.quickChat")}</Link>
             </Button>
           </div>
         ) : null}
@@ -167,25 +205,21 @@ function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label={t("dash.weeklyEarnings")}
-            value={formatINR(stats.currentWeekEarnings || stats.totalEarnings)}
+            value={formatINR(stats.currentWeekEarnings)}
             hint={
               stats.weekOverWeekPct !== null
-                ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs last week (${formatINR(stats.previousWeekEarnings)})`
-                : `Avg ${formatINR(stats.avgHourlyRate)}/hr across platforms`
+                ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs ${stats.previousPeriodLabel} (${formatINR(stats.previousWeekEarnings)})`
+                : `Avg ${formatINR(stats.avgHourlyRate)}/hr`
             }
             icon={IndianRupee}
-            tone={
-              stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0
-                ? "warning"
-                : "primary"
-            }
+            tone={stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0 ? "warning" : "primary"}
           />
           <StatCard
             label={t("dash.hoursWorked")}
             value={`${stats.totalHoursWorked} hrs`}
             hint={
               fatigue
-                ? `Today: ${fatigue.hoursWorked}h / ${fatigue.limitHours}h safe limit`
+                ? `Today (${fatigue.date}): ${fatigue.hoursWorked}h / ${fatigue.limitHours}h`
                 : undefined
             }
             icon={Clock}
@@ -214,13 +248,36 @@ function DashboardPage() {
         {/* AI Weekly Insight */}
         <SectionCard
           title={t("dash.aiInsight")}
-          description="Patterns beyond raw totals — generated from your recent shifts"
+          description={stats.periodLabel}
           action={
-            <Button asChild variant="ghost" size="sm" className="rounded-xl">
-              <Link to="/weekly-summary">
-                Full Summary <ArrowRight className="size-4" />
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {insightProvider ? (
+                <Badge
+                  variant={insightProvider === "groq" ? "secondary" : "outline"}
+                  className="rounded-full text-[11px]"
+                >
+                  {insightProvider === "groq"
+                    ? t("common.aiGenerated")
+                    : t("common.dataSummary")}
+                </Badge>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={insightLoading}
+                onClick={() => loadInsights(jobs, stats, language)}
+                className="rounded-xl bg-card"
+              >
+                <RefreshCw className={`size-3.5 ${insightLoading ? "animate-spin" : ""}`} />
+                {t("common.retry")}
+              </Button>
+              <Button asChild variant="ghost" size="sm" className="rounded-xl">
+                <Link to="/weekly-summary">
+                  {t("dash.fullSummary")} <ArrowRight className="size-4" />
+                </Link>
+              </Button>
+            </div>
           }
           className="border-primary/20 bg-primary-soft/60"
         >
@@ -229,7 +286,11 @@ function DashboardPage() {
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <RichText text={insightText} />
+              {insightLoading ? (
+                <p className="text-sm text-muted-foreground">{t("dash.generatingInsight")}</p>
+              ) : (
+                <RichText text={insightText} />
+              )}
             </div>
           </div>
         </SectionCard>
@@ -237,15 +298,19 @@ function DashboardPage() {
         {/* Chart + Platform Breakdown */}
         <div className="grid gap-6 lg:grid-cols-3">
           <SectionCard
-            title="Weekly Earnings Trend"
-            description="Unified daily income across all gig apps"
+            title={t("dash.chartTitle")}
+            description={stats.periodLabel}
             className="lg:col-span-2"
           >
-            <EarningsChart data={stats.weeklyEarnings} height={240} />
+            <EarningsChart
+              data={stats.weeklyEarnings}
+              height={240}
+              ariaLabel={`${t("dash.chartTitle")} (${stats.periodLabel})`}
+            />
           </SectionCard>
 
           <SectionCard
-            title="Earnings by Platform"
+            title={t("dash.platformTitle")}
             description={`${stats.periodLabel} · Total ${formatINR(stats.totalEarnings)}`}
           >
             <div className="space-y-4">
@@ -290,18 +355,18 @@ function DashboardPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <SectionCard
             title={t("dash.recentJobs")}
-            description="Fairness status checked automatically"
+            description={`${showingText} · ${stats.periodLabel}`}
             action={
               <Button asChild variant="ghost" size="sm" className="rounded-xl">
                 <Link to="/history">
-                  View all <ArrowRight className="size-4" />
+                  {t("dash.viewAll")} <ArrowRight className="size-4" />
                 </Link>
               </Button>
             }
             className="lg:col-span-2"
           >
             <div className="divide-y divide-border">
-              {jobs.slice(0, 5).map((job) => {
+              {recentPreview.map((job) => {
                 const isUnderpaid = job.status === "Possible Underpayment";
                 return (
                   <div
@@ -318,11 +383,14 @@ function DashboardPage() {
                           variant={isUnderpaid ? "destructive" : "secondary"}
                           className="rounded-full text-[11px]"
                         >
-                          {isUnderpaid ? (
-                            <AlertTriangle className="mr-1 size-3" />
-                          ) : null}
-                          {job.status}
+                          {isUnderpaid ? <AlertTriangle className="mr-1 size-3" /> : null}
+                          {isUnderpaid ? t("common.underpaid") : t("common.fair")}
                         </Badge>
+                        {job.isSample ? (
+                          <Badge variant="outline" className="rounded-full text-[10px]">
+                            {t("common.sample")}
+                          </Badge>
+                        ) : null}
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {job.distance > 0 ? `${job.distance} km · ` : ""}
@@ -333,7 +401,7 @@ function DashboardPage() {
                       <div className="text-right">
                         <p className="font-bold">{formatINR(job.payment)}</p>
                         <p className="text-[11px] text-muted-foreground">
-                          Fair: {formatINR(job.expected_payment)}
+                          {t("common.fair")}: {formatINR(job.expected_payment)}
                         </p>
                       </div>
                       {isUnderpaid ? (
@@ -362,11 +430,11 @@ function DashboardPage() {
           </SectionCard>
 
           <SectionCard
-            title="Savings Goal"
+            title={t("dash.savingsGoal")}
             description={savingsGoal.goal_name}
             action={
               <Button asChild variant="ghost" size="sm" className="rounded-xl">
-                <Link to="/savings">Manage</Link>
+                <Link to="/savings">{t("dash.manage")}</Link>
               </Button>
             }
           >
@@ -379,9 +447,8 @@ function DashboardPage() {
               </div>
               <Progress value={savingsPct} className="h-3" />
               <p className="text-xs text-muted-foreground">
-                {savingsPct}% complete —{" "}
-                {formatINR(Math.max(0, savingsGoal.goal_amount - savingsGoal.current_saved))}{" "}
-                remaining.
+                {savingsPct}% · {formatINR(Math.max(0, savingsGoal.goal_amount - savingsGoal.current_saved))}{" "}
+                {t("savings.remaining").toLowerCase()}.
               </p>
             </div>
           </SectionCard>

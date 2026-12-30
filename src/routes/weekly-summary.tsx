@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw, Sparkles } from "lucide-react";
 
 import { AppShell } from "@/components/layout/AppShell";
@@ -8,6 +8,7 @@ import { StatCard } from "@/components/common/StatCard";
 import { EarningsChart } from "@/components/common/EarningsChart";
 import { RichText } from "@/components/common/RichText";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { computeStatsLocal, fetchJobs, type WeeklyStats } from "@/lib/api";
 import { generateWeeklyInsights } from "@/lib/ai";
 import { formatINR, type CommunityBenchmark, type GigJob } from "@/lib/mock-data";
@@ -20,59 +21,70 @@ export const Route = createFileRoute("/weekly-summary")({
   component: WeeklySummaryPage,
 });
 
+const EMPTY_BUCKET = {
+  totalEarnings: 0,
+  totalHoursWorked: 0,
+  totalJobs: 0,
+  underpaidJobs: 0,
+  totalShortfall: 0,
+  nightUnderpaid: 0,
+  avgHourlyRate: 0,
+  platformBreakdown: {},
+};
+
 function WeeklySummaryPage() {
   const { t, language } = useLanguage();
   const [jobs, setJobs] = useState<GigJob[]>([]);
   const [benchmarks, setBenchmarks] = useState<CommunityBenchmark[]>([]);
   const [stats, setStats] = useState<WeeklyStats>({
-    periodLabel: "Last 7 days",
-    previousPeriodLabel: "Previous 7 days",
-    totalEarnings: 0,
+    periodLabel: t("common.last7Days"),
+    previousPeriodLabel: "",
+    ...EMPTY_BUCKET,
     currentWeekEarnings: 0,
     previousWeekEarnings: 0,
     weekOverWeekPct: null,
-    totalHoursWorked: 0,
-    totalJobs: 0,
-    underpaidJobs: 0,
-    totalShortfall: 0,
-    nightUnderpaid: 0,
-    avgHourlyRate: 0,
-    platformBreakdown: {},
     weeklyEarnings: [],
-    allTime: {
-      totalEarnings: 0,
-      totalHoursWorked: 0,
-      totalJobs: 0,
-      underpaidJobs: 0,
-      totalShortfall: 0,
-      nightUnderpaid: 0,
-      avgHourlyRate: 0,
-      platformBreakdown: {},
-    },
+    weeklyJobs: [],
+    allTime: EMPTY_BUCKET,
   });
   const [range, setRange] = useState<"weekly" | "all">("weekly");
-  const [insight, setInsight] = useState("Generating summary...");
-  const [loading, setLoading] = useState(false);
+  const [insight, setInsight] = useState("");
+  const [provider, setProvider] = useState("");
+  const [loading, setLoading] = useState(true);
+  const reqIdRef = useRef(0);
 
-  const runInsights = async (loadedJobs: GigJob[], computed: WeeklyStats) => {
+  const runInsights = async (_loadedJobs: GigJob[], computed: WeeklyStats, lang: string) => {
+    const myId = ++reqIdRef.current;
     setLoading(true);
+    setInsight("");
+    setProvider("");
     try {
-      const res = await generateWeeklyInsights(loadedJobs, computed, language);
+      const res = await generateWeeklyInsights(computed.weeklyJobs, computed, lang);
+      if (myId !== reqIdRef.current) return;
       setInsight(res.text);
+      setProvider(res.provider);
     } finally {
-      setLoading(false);
+      if (myId === reqIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
+    let active = true;
+    const myId = ++reqIdRef.current;
+    setLoading(true);
+    setInsight("");
+    setProvider("");
     fetchJobs().then(({ jobs: loadedJobs, benchmarks: loadedBenchmarks }) => {
+      if (!active || myId !== reqIdRef.current) return;
       const computed = computeStatsLocal(loadedJobs);
       setJobs(loadedJobs);
       setBenchmarks(loadedBenchmarks);
       setStats(computed);
-      runInsights(loadedJobs, computed);
+      runInsights(loadedJobs, computed, language);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      active = false;
+    };
   }, [language]);
 
   const activeBucket = range === "weekly" ? stats : stats.allTime;
@@ -82,10 +94,7 @@ function WeeklySummaryPage() {
       : 0;
 
   return (
-    <AppShell
-      title={t("weekly.title")}
-      subtitle={t("weekly.subtitle")}
-    >
+    <AppShell title={t("weekly.title")} subtitle={t("weekly.subtitle")}>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -94,7 +103,7 @@ function WeeklySummaryPage() {
             onClick={() => setRange("weekly")}
             className="rounded-full"
           >
-            Last 7 days ({stats.periodLabel})
+            {t("common.last7Days")} ({stats.periodLabel})
           </Button>
           <Button
             size="sm"
@@ -102,49 +111,65 @@ function WeeklySummaryPage() {
             onClick={() => setRange("all")}
             className="rounded-full"
           >
-            All time ({stats.allTime.totalJobs} jobs)
+            {t("common.allTime")} ({stats.allTime.totalJobs})
           </Button>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            label={range === "weekly" ? "Last 7 Days" : "All-Time Earnings"}
+            label={range === "weekly" ? t("common.last7Days") : t("common.allTime")}
             value={formatINR(activeBucket.totalEarnings)}
             hint={
               range === "weekly" && stats.weekOverWeekPct !== null
                 ? `${stats.weekOverWeekPct >= 0 ? "↑" : "↓"} ${Math.abs(stats.weekOverWeekPct)}% vs ${stats.previousPeriodLabel} (${formatINR(stats.previousWeekEarnings)})`
-                : `All-time total: ${formatINR(stats.allTime.totalEarnings)}`
+                : `${t("common.allTime")}: ${formatINR(stats.allTime.totalEarnings)}`
             }
-            tone={range === "weekly" && stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0 ? "warning" : "primary"}
+            tone={
+              range === "weekly" && stats.weekOverWeekPct !== null && stats.weekOverWeekPct < 0
+                ? "warning"
+                : "primary"
+            }
           />
           <StatCard label="Avg Hourly Rate" value={`${formatINR(activeBucket.avgHourlyRate)}/hr`} />
           <StatCard
             label="Underpayment Rate"
             value={`${underpaymentRate}%`}
-            hint={`${activeBucket.underpaidJobs} of ${activeBucket.totalJobs} jobs`}
+            hint={`${activeBucket.underpaidJobs} / ${activeBucket.totalJobs}`}
             tone={underpaymentRate > 0 ? "warning" : "success"}
           />
           <StatCard
             label="Estimated Shortfall"
             value={formatINR(activeBucket.totalShortfall)}
-            hint={`${activeBucket.nightUnderpaid} on night shifts`}
+            hint={`${activeBucket.nightUnderpaid} night shift`}
             tone={activeBucket.totalShortfall > 0 ? "warning" : "default"}
           />
         </div>
 
         <SectionCard
-          title="AI Weekly Insight"
+          title={t("dash.aiInsight")}
+          description={stats.periodLabel}
           className="border-primary/20 bg-primary-soft/60"
           action={
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={loading}
-              onClick={() => runInsights(jobs, stats)}
-              className="rounded-xl bg-card"
-            >
-              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-            </Button>
+            <div className="flex items-center gap-2">
+              {provider ? (
+                <Badge
+                  variant={provider === "groq" ? "secondary" : "outline"}
+                  className="rounded-full text-[11px]"
+                >
+                  {provider === "groq" ? t("common.aiGenerated") : t("common.dataSummary")}
+                </Badge>
+              ) : null}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={loading}
+                onClick={() => runInsights(jobs, stats, language)}
+                className="rounded-xl bg-card"
+              >
+                <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+                {t("common.retry")}
+              </Button>
+            </div>
           }
         >
           <div className="flex items-start gap-3">
@@ -152,18 +177,26 @@ function WeeklySummaryPage() {
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <RichText text={insight} />
+              {loading ? (
+                <p className="text-sm text-muted-foreground">{t("dash.generatingInsight")}</p>
+              ) : (
+                <RichText text={insight} />
+              )}
             </div>
           </div>
         </SectionCard>
 
-        <SectionCard title="Daily Earnings Chart">
-          <EarningsChart data={stats.weeklyEarnings} height={260} />
+        <SectionCard title={t("dash.chartTitle")} description={stats.periodLabel}>
+          <EarningsChart
+            data={stats.weeklyEarnings}
+            height={260}
+            ariaLabel={`${t("dash.chartTitle")} (${stats.periodLabel})`}
+          />
         </SectionCard>
 
         <SectionCard
-          title="Reference Fairness Benchmarks (Demo Data)"
-          description="No external community feed connected yet — compares seeded demo baselines with your own logged jobs."
+          title={t("history.benchmarkTitle")}
+          description={t("bench.disclaimer")}
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -185,7 +218,7 @@ function WeeklySummaryPage() {
                     <td className="py-2.5 pr-4 font-semibold text-primary">
                       {b.logged_average_rate != null
                         ? `₹${b.logged_average_rate}/${b.unit === "per_km" ? "km" : "hr"}`
-                        : "— (no samples)"}
+                        : "— (0 samples)"}
                     </td>
                     <td className="py-2.5 text-muted-foreground">{b.sample_count}</td>
                   </tr>

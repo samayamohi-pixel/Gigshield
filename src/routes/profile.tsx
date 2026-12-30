@@ -113,9 +113,12 @@ function ProfilePage() {
             </div>
 
             <div className="border-t border-border pt-4">
-              <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+              <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold">
                 <ShieldCheck className="size-4 text-primary" /> Trusted Contact (used by "I Feel Unsafe")
               </h3>
+              <p className="mb-3 text-xs text-muted-foreground">
+                Default entry is a sample demo contact — replace it with your real trusted contact before relying on alert drafts.
+              </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="tcName">Contact Name</Label>
@@ -192,6 +195,34 @@ function ProfilePage() {
               </Badge>
             </div>
           </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Data Storage & Privacy Disclosure"
+          description="What GigShield saves and where it lives"
+        >
+          <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
+            <li>
+              <strong>Demo mode storage:</strong> Without Supabase credentials, jobs, savings goals,
+              profile details, language preference, and tracked complaint drafts are stored locally
+              in this browser’s <code>localStorage</code> (<code>gigshield_jobs_v1</code>,{" "}
+              <code>gigshield_savings_v1</code>, <code>gigshield_profile_v1</code>,{" "}
+              <code>gigshield_complaints_v1</code>, <code>gigshield_lang</code>).
+            </li>
+            <li>
+              <strong>Persistence limits:</strong> Browser demo data is not synced across devices or
+              backed up to a real account, and clears if you clear site data. Seeded entries are
+              clearly labeled <strong>Sample</strong>.
+            </li>
+            <li>
+              <strong>OCR privacy:</strong> Screenshot scanning runs locally inside your browser
+              using Tesseract.js; uploaded screenshots are not sent to a server.
+            </li>
+            <li>
+              <strong>Safety & complaints:</strong> Alert and complaint drafts are never sent
+              automatically. API keys remain server-side only.
+            </li>
+          </ul>
         </SectionCard>
       </div>
     </AppShell>
