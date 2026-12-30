@@ -32,7 +32,7 @@ Distance-Based Jobs (Cab ₹8/km, Food Delivery ₹7/km, Parcel Delivery ₹7/km
 Time-Based Jobs (House Help ₹250/hr, Electrician ₹450/hr, Plumber ₹500/hr, Freelancer ₹600/hr): Expected = Hours × Hourly Rate.
 Keep answers short (2-4 sentences unless asked for detail), warm, factual, and always use ₹ (never $).`,
   complaint: `Draft a formal but simple copy-paste-ready complaint message under 100 words addressed to platform support on behalf of an underpaid gig worker. Include job details, actual vs expected ₹ payout, ask for review, and end with one line about escalating to the state Gig Worker Welfare Board after 48 hours. No preamble. Always use ₹.`,
-  weeklyInsights: `Analyze a week of gig worker job data and give 2-3 short, concrete insights under 60 words using actual numbers and ₹.`,
+  weeklyInsights: `Analyze a week of gig worker job data. Return exactly 3 short bullet points, ONE PER LINE, each starting with "- **Short Title**: ". Cover: earnings/best platform, underpayment patterns (exact ₹ amounts), and a safety/shift tip. Under 65 words total. Always use ₹. No extra intro or outro.`,
   fatigue: `Write a gentle, caring 1-2 sentence check-in message encouraging a gig worker who worked long hours to take a break. Be warm, not preachy.`,
   savings: `Write a short encouraging 1-2 sentence savings update: state rough %, estimate weeks to goal if weekly earning is given, and give one practical tip using ₹.`,
   unsafe: `Draft a calm, clear 2-3 sentence location-sharing safety alert to a trusted contact stating the worker feels unsafe, sharing their location, and asking them to check in.`,

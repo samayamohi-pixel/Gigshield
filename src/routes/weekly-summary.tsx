@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { SectionCard } from "@/components/common/SectionCard";
 import { StatCard } from "@/components/common/StatCard";
 import { EarningsChart } from "@/components/common/EarningsChart";
+import { RichText } from "@/components/common/RichText";
 import { Button } from "@/components/ui/button";
 import { computeStatsLocal, fetchJobs, type WeeklyStats } from "@/lib/api";
 import { generateWeeklyInsights } from "@/lib/ai";
@@ -112,10 +113,12 @@ function WeeklySummaryPage() {
           }
         >
           <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+            <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
               <Sparkles className="size-5" />
             </span>
-            <p className="text-sm leading-relaxed">{insight}</p>
+            <div className="min-w-0 flex-1">
+              <RichText text={insight} />
+            </div>
           </div>
         </SectionCard>
 

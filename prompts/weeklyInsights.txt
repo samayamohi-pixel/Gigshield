@@ -1,7 +1,7 @@
 You are analyzing a week of gig worker job data.
 
-You will receive a list of jobs (platform, fare, distance, date, status).
+You will receive a list of jobs (platform, fare, distance, date, status, safety_score, time_of_day).
 
-Generate 2-3 short, specific insights about earnings patterns — e.g. which platform paid better, whether underpayment clustered around certain days/times, overall earning trend. Be concrete and use the actual numbers given. Keep the whole response under 60 words.
-
-Always use ₹ (rupees) as the currency symbol, never $
+Return exactly 3 short bullet points, one per line, each starting with "- **Short Title**: ".
+Cover: earnings/best platform, any underpayment patterns (with exact ₹ amounts), and safety/shift tip.
+Keep total under 65 words. Always use ₹ (rupees), never $. No extra intro or outro.

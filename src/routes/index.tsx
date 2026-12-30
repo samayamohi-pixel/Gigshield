@@ -18,6 +18,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { StatCard } from "@/components/common/StatCard";
 import { SectionCard } from "@/components/common/SectionCard";
 import { EarningsChart } from "@/components/common/EarningsChart";
+import { RichText } from "@/components/common/RichText";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -212,10 +213,12 @@ function DashboardPage() {
           className="border-primary/20 bg-primary-soft/60"
         >
           <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+            <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
               <Sparkles className="size-5" />
             </span>
-            <p className="text-sm leading-relaxed text-foreground sm:text-base">{insightText}</p>
+            <div className="min-w-0 flex-1">
+              <RichText text={insightText} />
+            </div>
           </div>
         </SectionCard>
 
